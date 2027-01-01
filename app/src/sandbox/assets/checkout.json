@@ -1,0 +1,9 @@
+{
+  "organization": "8fbe4fcd-b1aa-4bc2-b381-6abdf74c0c47",
+  "benefit": "9dc51850-72e9-405b-9503-478db2c5953a",
+  "links": {
+    "monthly": "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_PlhA3l71q68dPiqOpFP4ugzsYwYD4u0gTXHms12QoGE/redirect",
+    "yearly": "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_srgLTpjiwqu0jZbGCVhfNoxQXdK5Jp90oDenD4GIslg/redirect",
+    "lifetime": "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_ZS1PDukm5KIn2cgDxtuewMX0hWl7gxXFdxzDS2DLgHF/redirect"
+  }
+}

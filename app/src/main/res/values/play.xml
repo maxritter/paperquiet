@@ -1,0 +1,15 @@
+<resources>
+    <string name="play_limits">"Per-app grayscale"</string>
+    <string name="play_access">"Paperquiet uses Android Accessibility to detect which app is open and vertical scroll cadence in apps you choose for grayscale, doom-scroll grayscale, or quiet Gentle Buzz.\n\nThese events stay on your phone. Paperquiet does not read screen text or interrupt apps. You can use Home and Gentle Buzz without this permission."</string>
+    <string name="play_consent">"Agree and continue"</string>
+    <string name="play_skip">"Not now"</string>
+    <string name="play_restore">"Restore purchases"</string>
+    <string name="play_manage">"Manage in Google Play"</string>
+    <string name="play_terms">"Subscriptions renew until canceled in Google Play. Lifetime is a single payment."</string>
+    <string name="play_trial">"After the trial, choose a plan in Google Play or switch back to your previous Home app."</string>
+    <string name="play_sub">"Your Google Play subscription is active."</string>
+    <string name="play_lifetime">"Lifetime access through Google Play."</string>
+    <string name="play_unavailable">"Google Play is unavailable. Try restoring purchases again later."</string>
+    <string name="play_none">"No purchases found for this Google Play account."</string>
+    <string name="play_pending">"Payment pending. Access starts once Google Play confirms it."</string>
+</resources>

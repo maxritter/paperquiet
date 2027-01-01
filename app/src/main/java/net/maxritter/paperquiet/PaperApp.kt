@@ -1,0 +1,252 @@
+package net.maxritter.paperquiet
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
+import android.telecom.TelecomManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import java.time.ZonedDateTime
+
+private const val SWITCH_DEBOUNCE_MS = 150L
+
+class PaperApp : Application() {
+    val prefs by lazy { getSharedPreferences("paper", MODE_PRIVATE) }
+    internal val purchase by lazy { Purchase(this) }
+    internal val weather by lazy { WeatherStore(this) }
+
+    var state by mutableStateOf(Choices())
+        private set
+
+    var clockVersion by mutableIntStateOf(0)
+    var issue by mutableStateOf<String?>(null)
+    var gate by mutableStateOf<PendingOpen?>(null)
+
+    var visiblePackage = ""
+        private set
+
+    var doomActive = false
+        private set
+
+    var inLauncher = false
+        private set
+
+    var launchedPkg = ""
+        private set
+
+    private var cachedKinds: Map<String, AppKind> = emptyMap()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val applyPending = Runnable { applyEffects(state, state, false) }
+
+    fun refreshAppKinds(entries: List<Entry> = catalog()) {
+        cachedKinds = classifyInstalledApps(entries)
+    }
+
+    fun kindOf(pkg: String): AppKind {
+        if (pkg.isEmpty() || protected(pkg)) return AppKind.Other
+        if (cachedKinds.isEmpty()) refreshAppKinds()
+        return cachedKinds[pkg] ?: AppKind.Other
+    }
+
+    fun appBuzzes(pkg: String): Boolean = state.buzzes(pkg, kindOf(pkg), protected(pkg))
+
+    internal fun currentFront(): Front =
+        resolveFront(
+            FrontContext(
+                inLauncher = inLauncher,
+                ownPackage = packageName,
+                guarding = guarding,
+                visiblePkg = visiblePackage,
+                launchedPkg = launchedPkg,
+            ),
+            ::appBuzzes,
+        )
+
+    fun setLauncherActive(active: Boolean) {
+        if (inLauncher == active) return
+        inLauncher = active
+        if (active) launchedPkg = ""
+        refreshReminder()
+    }
+
+    fun noteLaunched(pkg: String) {
+        launchedPkg = pkg
+        refreshReminder()
+    }
+
+    fun refreshReminder() {
+        if (serviceRunning) usageTimer.run()
+    }
+
+    fun showing(pkg: String, immediate: Boolean = false) {
+        if (visiblePackage == pkg && !immediate) return
+        visiblePackage = pkg
+        doomActive = false
+        refreshReminder()
+        mainHandler.removeCallbacks(applyPending)
+        if (immediate || pkg.isEmpty() || pkg == packageName) {
+            applyEffects(state, state, false)
+        } else {
+            mainHandler.postDelayed(applyPending, SWITCH_DEBOUNCE_MS)
+        }
+    }
+
+    fun setDoomActive(active: Boolean) {
+        if (doomActive == active) return
+        doomActive = active
+        mainHandler.removeCallbacks(applyPending)
+        applyEffects(state, state, false)
+    }
+
+    var reminderMinutes by mutableIntStateOf(0)
+    var reminderPulse by mutableStateOf(Pulse.Clear)
+    var buzzPausedUntil by mutableLongStateOf(0L)
+    val usageTimer by lazy { ReminderTimer(this) }
+    var serviceRunning = false
+
+    fun setReminder(minutes: Int) {
+        val valid = if (minutes in BUZZ_INTERVALS) minutes else 0
+        reminderMinutes = valid
+        if (valid == 0) buzzPausedUntil = 0L
+        prefs.edit {
+            putInt("reminder", valid)
+            if (valid == 0) remove("buzzPausedUntil")
+        }
+        updateBuzzService()
+    }
+
+    fun pauseBuzz(durationMs: Long = BUZZ_PAUSE_MS, notify: Boolean = true) {
+        if (reminderMinutes == 0) return
+        buzzPausedUntil = System.currentTimeMillis() + durationMs
+        prefs.edit { putLong("buzzPausedUntil", buzzPausedUntil) }
+        refreshReminder()
+        if (notify) updateBuzzService()
+    }
+
+    fun resumeBuzz(notify: Boolean = true) {
+        buzzPausedUntil = 0L
+        prefs.edit { remove("buzzPausedUntil") }
+        refreshReminder()
+        if (notify) updateBuzzService()
+    }
+
+    var guarding by mutableStateOf(false)
+    private var dialer: String? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Words.configure(this)
+        dialer = service<TelecomManager>().defaultDialerPackage
+        restoreLegacySecureSettings()
+        if (purchase.available) loadPersonalSettings()
+        purchase.refresh()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Words.configure(this)
+    }
+
+    private fun loadPersonalSettings() {
+        state = prefs.load()
+        reminderMinutes =
+            prefs.getInt("reminder", if (state.ready) DEFAULT_BUZZ_MINUTES else 0)
+                .takeIf { it in BUZZ_INTERVALS } ?: 0
+        reminderPulse =
+            Pulse.entries.find { it.name == prefs.getString("reminderPulse", null) } ?: Pulse.Clear
+        val savedPause = prefs.getLong("buzzPausedUntil", 0L)
+        buzzPausedUntil = if (savedPause > System.currentTimeMillis()) savedPause else 0L
+        if (savedPause > 0L && buzzPausedUntil == 0L) prefs.edit { remove("buzzPausedUntil") }
+    }
+
+    // Suspend effects when the trial ends. Keep the person's settings intact.
+    internal fun accessChanged() {
+        val old = state
+        if (purchase.available) loadPersonalSettings()
+        else {
+            state = Choices()
+            reminderMinutes = 0
+            buzzPausedUntil = 0L
+            gate = null
+            doomActive = false
+            usageTimer.stop()
+        }
+        mainHandler.removeCallbacks(applyPending)
+        applyEffects(old, state, true)
+        updateBuzzService()
+    }
+
+    val night
+        get() =
+            if (state.followSystem) resources.configuration.isNightModeActive else state.inverted
+
+    fun protected(pkg: String) = pkg == packageName || pkg == dialer || pkg in PROTECTED_PACKAGES
+
+    fun change(next: Choices, force: Boolean = false) {
+        if (!purchase.available) {
+            if (force) applyEffects(state, Choices(), true)
+            return
+        }
+        val active = next.reconcile(ZonedDateTime.now())
+        val old = state
+        if (!force && active == old) return
+        state = active
+        if (active != old) prefs.save(active)
+        if (!active.hasGrayRules || active.colorPaused) doomActive = false
+        if (old.buzzOn != active.buzzOn || old.buzzOff != active.buzzOff) refreshReminder()
+        mainHandler.removeCallbacks(applyPending)
+        applyEffects(old, active, force)
+        schedule(active.deadline())
+    }
+
+    fun sync(force: Boolean = false) = change(state, force)
+
+    fun reset() {
+        reminderMinutes = 0
+        buzzPausedUntil = 0L
+        prefs.edit {
+            putInt("reminder", 0)
+            remove("buzzPausedUntil")
+            putBoolean("nextEvent", false)
+            remove(SHOW_ALL_DAY)
+        }
+        updateBuzzService()
+        gate = null
+        doomActive = false
+        change(
+            state.copy(
+                grayAlways = emptySet(),
+                grayDoom = emptySet(),
+                grayExplicitColor = emptySet(),
+                pausedOpen = emptySet(),
+                buzzOn = emptySet(),
+                buzzOff = emptySet(),
+                colorUntil = 0L,
+            ),
+            true,
+        )
+    }
+
+    private fun schedule(time: Long?) {
+        val manager = service<AlarmManager>()
+        val pending =
+            PendingIntent.getBroadcast(
+                this,
+                0,
+                Intent(this, Wake::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        manager.cancel(pending)
+        if (time == null) return
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pending)
+    }
+}

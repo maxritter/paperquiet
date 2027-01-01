@@ -1,0 +1,15 @@
+<resources>
+    <string name="play_limits">"Graustufen pro App"</string>
+    <string name="play_access">"Über die Android-Bedienungshilfen erkennt Paperquiet, welche App geöffnet ist und wie schnell du in ausgewählten Apps vertikal scrollst – für Graustufen pro App, Endlosscroll-Graustufen und stille Apps beim Sanften Impuls.\n\nDiese Daten bleiben auf deinem Handy. Paperquiet liest keine Bildschirmtexte und unterbricht keine Apps. Startseite und Sanfter Impuls funktionieren auch ohne diese Berechtigung."</string>
+    <string name="play_consent">"Zustimmen und weiter"</string>
+    <string name="play_skip">"Jetzt nicht"</string>
+    <string name="play_restore">"Käufe wiederherstellen"</string>
+    <string name="play_manage">"Bei Google Play verwalten"</string>
+    <string name="play_terms">"Abos verlängern sich, bis du sie bei Google Play kündigst. Bei „Lebenslang“ zahlst du nur einmal."</string>
+    <string name="play_trial">"Nach dem Test kannst du bei Google Play einen Tarif wählen oder zu deiner bisherigen Start-App zurückkehren."</string>
+    <string name="play_sub">"Dein Google-Play-Abo ist aktiv."</string>
+    <string name="play_lifetime">"Lebenslanger Zugriff über Google Play."</string>
+    <string name="play_unavailable">"Google Play ist nicht erreichbar. Versuche später erneut, deine Käufe wiederherzustellen."</string>
+    <string name="play_none">"Für dieses Google-Play-Konto wurden keine Käufe gefunden."</string>
+    <string name="play_pending">"Zahlung ausstehend. Dein Zugang beginnt, sobald Google Play die Zahlung bestätigt."</string>
+</resources>

@@ -1,0 +1,81 @@
+# general
+.DS_Store
+*.log
+
+# Gradle / Kotlin / Android Studio
+.gradle/
+.kotlin/
+.idea/
+build/
+app/build/
+local.properties
+*.iml
+
+# signing & secrets (never commit)
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+*.p8
+*service-account*.json
+keystore.properties
+.env
+.env.*
+!.env.example
+
+# built artifacts
+*.apk
+*.apk.idsig
+*.aab
+
+# node & python caches
+node_modules/
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# local agent, editor and tooling state
+.agents/
+.claude/
+.codegraph
+.codex/
+.impeccable/
+.mcp.json
+.open-claude-design/
+.pilot/
+.playwright-cli/
+.qlty/
+.qualitylayer/
+.rulesync/
+.rulesync.local/
+rulesync.jsonc
+rulesync.local.jsonc
+.scratch/
+.vercel/
+.vercelignore
+.vscode/
+tmp/
+/.github/agents/
+/.github/hooks/
+/.github/skills/
+
+# Open-source exclusions (private local-only surfaces kept on disk, never tracked)
+/AGENTS.md
+/CLAUDE.md
+/site/
+/video/
+/play/
+/package.json
+/package-lock.json
+/docs/*
+!/docs/img/
+!/docs/img/**
+!/docs/building.md
+!/docs/release.md
+/scripts/*
+!/scripts/android-smoke.py
+!/scripts/check-usage-reminder.py
+!/scripts/ci-emulator.sh
+!/scripts/pixel.sh
+!/scripts/sign.sh

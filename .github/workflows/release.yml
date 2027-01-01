@@ -1,0 +1,450 @@
+name: Release
+run-name: "Release Paperquiet ${{ inputs.version }}${{ inputs.dry_run && ' (dry run)' || '' }}"
+
+# Changelog-driven FOSS APK release workflow for GitHub Releases, with an
+# optional Play Store AAB build. Every release runs the full CI and emulator
+# matrix first. Distribution credentials live strictly in the protected
+# `website-release` environment and are never loaded during dry runs.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version from app/build.gradle.kts and CHANGELOG.md (e.g. 0.7.0)"
+        required: true
+        type: string
+      dry_run:
+        description: "Verify build, changelog and test-signed APK without loading signing secrets or publishing"
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: "Mark the GitHub Release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+      play_closed_beta:
+        description: "Build the Play AAB in free closed-beta mode (-PclosedBeta=true)"
+        required: false
+        default: true
+        type: boolean
+      build_play_aab:
+        description: "Also build the Play Store AAB as a workflow artifact (visible to signed-in repo readers)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paperquiet-release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Full CI and emulator matrix
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+
+  preflight:
+    name: Verify version, changelog and unsigned APK
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+    steps:
+      - name: Require main branch for signing or publishing
+        if: ${{ inputs.dry_run != true }}
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          if [[ "$RELEASE_REF" != "refs/heads/main" ]]; then
+            echo "::error::Releases may only run from refs/heads/main (got $RELEASE_REF)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate version, date-stamped changelog section and tag uniqueness
+        id: meta
+        env:
+          REQUESTED: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
+
+          version = os.environ["REQUESTED"].strip()
+          assert re.fullmatch(r"\d+\.\d+\.\d+", version), f"Invalid semver: {version}"
+
+          gradle = Path("app/build.gradle.kts").read_text()
+          m_name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
+          m_code = re.search(r"versionCode\s*=\s*(\d+)", gradle)
+          assert m_name and m_code, "Could not parse versionName/versionCode in app/build.gradle.kts"
+          assert m_name[1] == version, f"Requested {version}, but app/build.gradle.kts has {m_name[1]}"
+
+          changelog = Path("CHANGELOG.md").read_text()
+          headers = re.findall(rf"^## {re.escape(version)}(?:\s|$).*", changelog, re.M)
+          assert len(headers) == 1, f"Expected exactly 1 '## {version}' heading in CHANGELOG.md, found {len(headers)}"
+          pattern = re.compile(
+              rf"^## {re.escape(version)} – \d{{4}}-\d{{2}}-\d{{2}}\s*\n(.*?)(?=^## |\Z)",
+              re.M | re.S,
+          )
+          match = pattern.search(changelog)
+          assert match, f"CHANGELOG.md heading must follow '## {version} – YYYY-MM-DD'"
+          notes = match.group(1).strip()
+          assert notes, f"CHANGELOG.md section for {version} is empty"
+
+          Path("build").mkdir(exist_ok=True)
+          Path("build/release-notes.md").write_text(notes + "\n")
+
+          if os.environ["DRY_RUN"] != "true":
+              repo = os.environ["GITHUB_REPOSITORY"]
+              check = subprocess.run(
+                  ["gh", "api", f"repos/{repo}/git/ref/tags/v{version}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              assert check.returncode != 0, f"Tag v{version} already exists in {repo}"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"version={version}\n")
+              fh.write(f"version_code={m_code[1]}\n")
+          print(f"Validated {version} (versionCode {m_code[1]}) with {len(notes)} chars of release notes")
+          PY
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Install Android 17 SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0'
+
+      - name: Assemble unsigned FOSS APK
+        run: |
+          echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | shasum -c -a 256 -
+          ./gradlew --no-daemon --max-workers=3 :app:assembleWebsite
+          mkdir -p build/release
+          cp app/build/outputs/apk/website/app-website-unsigned.apk build/release/unsigned.apk
+          cp build/release-notes.md build/release/release-notes.md
+
+      - name: Upload unsigned candidate and extracted release notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate
+          path: |
+            build/release/unsigned.apk
+            build/release/release-notes.md
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  dry-run-verify:
+    name: Dry-run test-sign and full APK audit (no secrets)
+    needs: preflight
+    if: ${{ inputs.dry_run == true }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: build/release
+
+      - name: Install Android Build Tools 37.0.0
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;37.0.0'
+          echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+
+      - name: Test-sign APK and verify all release invariants
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+        run: |
+          APK="build/release/Paperquiet-${VERSION}-dryrun.apk"
+          bash scripts/sign.sh build/release/unsigned.apk "$APK" test
+          python3 - "$APK" "$VERSION" "$VERSION_CODE" <<'PY'
+          import re, struct, sys
+          from pathlib import Path
+          from subprocess import check_output
+          from zipfile import ZipFile
+
+          apk, expected_ver, expected_code = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          out = lambda *a: check_output(a, text=True)
+          certs = out("apksigner", "verify", "--print-certs", str(apk))
+          signers = set(re.findall(r"certificate SHA-256 digest: ([a-f0-9]{64})", certs))
+          assert len(signers) == 1
+          out("zipalign", "-c", "-P", "16", "4", str(apk))
+          badging = out("aapt2", "dump", "badging", str(apk))
+          m = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", badging)
+          assert m and m[1] == "net.maxritter.paperquiet.direct"
+          assert m[2] == expected_code and m[3] == expected_ver
+          assert re.search(r"(?:minSdkVersion|sdkVersion):'35'", badging)
+          assert re.search(r"targetSdkVersion:'37'", badging)
+          assert "application-debuggable" not in badging
+          manifest = out("aapt2", "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml")
+          assert "android.intent.category.HOME" in manifest and "BuzzService" in manifest
+          for flag in ("allowBackup", "usesCleartextTraffic"):
+              assert re.search(f"android:{flag}[^=]*=(?:false|0x0)\\b", manifest), flag
+          for forbidden in (
+              "MEDIA_PROJECTION", "QUERY_ALL_PACKAGES", "ACCESS_FINE_LOCATION",
+              "SYSTEM_ALERT_WINDOW", "WRITE_SECURE_SETTINGS", "PACKAGE_USAGE_STATS",
+              "BIND_NOTIFICATION_LISTENER_SERVICE", "WAKE_LOCK", "SCHEDULE_EXACT_ALARM",
+              "SET_WALLPAPER", "ShareReaderActivity", "PaperOverlay", "FlipService",
+              "PracticeService", ".Counts",
+          ):
+              assert forbidden not in manifest, f"Forbidden manifest entry: {forbidden}"
+          with ZipFile(apk) as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              assert "assets/checkout.json" not in names
+              assert not any(n.startswith(("assets/wall/", "assets/journey/")) for n in names)
+              for n in names:
+                  if n.endswith(".so") and ("arm64-v8a" in n or "x86_64" in n):
+                      data = z.read(n)
+                      wide = data[4] == 2
+                      table = struct.unpack_from("<Q" if wide else "<I", data, 32 if wide else 28)[0]
+                      size, count = struct.unpack_from("<HH", data, 54 if wide else 42)
+                      for i in range(count):
+                          rec = table + size * i
+                          if struct.unpack_from("<I", data, rec)[0] == 1:
+                              align = struct.unpack_from("<Q" if wide else "<I", data, rec + (48 if wide else 28))[0]
+                              assert align >= 16384, f"Unaligned ELF {n}"
+                  if n.endswith((".dex", ".json", ".xml", ".properties")):
+                      assert not re.search(
+                          rb"buy\.polar\.sh|polar_oat_|polar_pat_|-----BEGIN (?:RSA )?PRIVATE KEY-----|PQTEST-[A-Za-z0-9-]{10}",
+                          z.read(n),
+                      ), f"Secret or test key in {n}"
+          print(f"DRY RUN OK (disposable cert={next(iter(signers))})")
+          PY
+          echo "=== Extracted release notes ==="
+          cat build/release/release-notes.md
+
+  publish:
+    name: Sign FOSS APK and publish GitHub Release
+    needs: preflight
+    if: ${{ inputs.dry_run != true }}
+    environment: website-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          path: build/release
+
+      - name: Install Android Build Tools 37.0.0
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;37.0.0'
+          echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+
+      - name: Sign APK and verify pinned certificate and all invariants
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
+          APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+        run: |
+          APK="build/release/Paperquiet-${VERSION}.apk"
+          bash scripts/sign.sh build/release/unsigned.apk "$APK" release
+          python3 - "$APK" "$VERSION" "$VERSION_CODE" <<'PY'
+          import re, struct, sys
+          from hashlib import sha256
+          from pathlib import Path
+          from subprocess import check_output
+          from zipfile import ZipFile
+
+          apk, expected_ver, expected_code = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          pinned_cert = "31479f86ba3c929a739b0552bb64acdf230304993d3ee90b1dbb3628570f53be"
+          out = lambda *a: check_output(a, text=True)
+
+          certs = out("apksigner", "verify", "--print-certs", str(apk))
+          signers = set(re.findall(r"certificate SHA-256 digest: ([a-f0-9]{64})", certs))
+          assert signers == {pinned_cert}, f"Certificate mismatch: {signers}"
+
+          out("zipalign", "-c", "-P", "16", "4", str(apk))
+          badging = out("aapt2", "dump", "badging", str(apk))
+          m = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", badging)
+          assert m and m[1] == "net.maxritter.paperquiet.direct"
+          assert m[2] == expected_code and m[3] == expected_ver
+          assert re.search(r"(?:minSdkVersion|sdkVersion):'35'", badging)
+          assert re.search(r"targetSdkVersion:'37'", badging)
+          assert "application-debuggable" not in badging
+
+          manifest = out("aapt2", "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml")
+          assert "android.intent.category.HOME" in manifest and "BuzzService" in manifest
+          for flag in ("allowBackup", "usesCleartextTraffic"):
+              assert re.search(f"android:{flag}[^=]*=(?:false|0x0)\\b", manifest), flag
+          for forbidden in (
+              "MEDIA_PROJECTION", "QUERY_ALL_PACKAGES", "ACCESS_FINE_LOCATION",
+              "SYSTEM_ALERT_WINDOW", "WRITE_SECURE_SETTINGS", "PACKAGE_USAGE_STATS",
+              "BIND_NOTIFICATION_LISTENER_SERVICE", "WAKE_LOCK", "SCHEDULE_EXACT_ALARM",
+              "SET_WALLPAPER", "ShareReaderActivity", "PaperOverlay", "FlipService",
+              "PracticeService", ".Counts",
+          ):
+              assert forbidden not in manifest, f"Forbidden manifest entry: {forbidden}"
+
+          with ZipFile(apk) as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              assert "assets/checkout.json" not in names
+              assert not any(n.startswith(("assets/wall/", "assets/journey/")) for n in names)
+              for n in names:
+                  if n.endswith(".so") and ("arm64-v8a" in n or "x86_64" in n):
+                      data = z.read(n)
+                      wide = data[4] == 2
+                      table = struct.unpack_from("<Q" if wide else "<I", data, 32 if wide else 28)[0]
+                      size, count = struct.unpack_from("<HH", data, 54 if wide else 42)
+                      for i in range(count):
+                          rec = table + size * i
+                          if struct.unpack_from("<I", data, rec)[0] == 1:
+                              align = struct.unpack_from("<Q" if wide else "<I", data, rec + (48 if wide else 28))[0]
+                              assert align >= 16384, f"Unaligned ELF {n}"
+                  if n.endswith((".dex", ".json", ".xml", ".properties")):
+                      assert not re.search(
+                          rb"buy\.polar\.sh|polar_oat_|polar_pat_|-----BEGIN (?:RSA )?PRIVATE KEY-----|PQTEST-[A-Za-z0-9-]{10}",
+                          z.read(n),
+                      ), f"Secret or test key in {n}"
+
+          digest = sha256(apk.read_bytes()).hexdigest()
+          apk.with_suffix(".apk.sha256").write_text(f"{digest}  {apk.name}\n")
+          print(f"Verified {apk.name} sha256={digest}")
+          PY
+
+      - name: Format GitHub Release body
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          SHA=$(awk '{print $1}' "build/release/Paperquiet-${VERSION}.apk.sha256")
+          {
+            cat build/release/release-notes.md
+            echo ""
+            echo "---"
+            echo ""
+            echo "### Install and verify"
+            echo "- **Android requirement:** Android 15 and later"
+            echo "- **Package ID:** \`net.maxritter.paperquiet.direct\`"
+            echo "- **APK SHA-256:** \`${SHA}\`"
+            echo "- **Signing certificate SHA-256:** \`31479f86ba3c929a739b0552bb64acdf230304993d3ee90b1dbb3628570f53be\`"
+            echo "- **Google Play Beta:** [paperquiet.app/#install](https://paperquiet.app/#install)"
+          } > build/release/body.md
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          FLAGS=(--target "$GITHUB_SHA" --title "Paperquiet v${VERSION}" --notes-file build/release/body.md)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "v${VERSION}" \
+            "${FLAGS[@]}" \
+            "build/release/Paperquiet-${VERSION}.apk" \
+            "build/release/Paperquiet-${VERSION}.apk.sha256"
+
+  play-aab:
+    name: Build Play Store AAB (workflow artifact)
+    needs: preflight
+    if: ${{ inputs.build_play_aab == true && inputs.dry_run != true }}
+    environment: website-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Install Android 17 SDK and build Play AAB
+        env:
+          CLOSED_BETA: ${{ inputs.play_closed_beta }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0'
+          ./gradlew "-PclosedBeta=$CLOSED_BETA" --no-daemon --max-workers=3 :app:bundlePlay
+
+      - name: Validate AAB metadata and sign when upload secrets are configured
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          CLOSED_BETA: ${{ inputs.play_closed_beta }}
+          PLAY_UPLOAD_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p build/play-artifact
+          if [[ -n "$PLAY_UPLOAD_KEYSTORE_B64" && -n "$PLAY_UPLOAD_KEYSTORE_PASSWORD" ]]; then
+            OUT="build/play-artifact/Paperquiet-${VERSION}-play.aab"
+            umask 077
+            WORK=$(mktemp -d)
+            trap 'rm -rf -- "$WORK"' EXIT
+            printf '%s' "$PLAY_UPLOAD_KEYSTORE_B64" | base64 --decode > "$WORK/upload.p12"
+            printf '%s' "$PLAY_UPLOAD_KEYSTORE_PASSWORD" > "$WORK/pass"
+            jarsigner -keystore "$WORK/upload.p12" -storepass:file "$WORK/pass" \
+              -signedjar "$OUT" app/build/outputs/bundle/play/app-play.aab upload
+            jarsigner -verify "$OUT"
+          else
+            OUT="build/play-artifact/Paperquiet-${VERSION}-play-unsigned.aab"
+            cp app/build/outputs/bundle/play/app-play.aab "$OUT"
+            echo "::warning::Play upload secrets are not configured; artifact is unsigned."
+          fi
+          python3 - "$OUT" "$CLOSED_BETA" <<'PY'
+          import sys, zipfile
+          aab, closed = sys.argv[1], sys.argv[2] == "true"
+          with zipfile.ZipFile(aab) as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              if closed:
+                  assert "base/assets/checkout.json" not in names
+              for n in names:
+                  if n.startswith(("base/dex/", "base/assets/")):
+                      assert b"buy.polar.sh" not in z.read(n), n
+          print(f"Validated AAB {aab}")
+          PY
+          (cd build/play-artifact && shasum -a 256 "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+
+      - name: Upload Play Store AAB artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: play-store-aab-${{ needs.preflight.outputs.version }}
+          path: build/play-artifact/
+          if-no-files-found: error
+          retention-days: 14
