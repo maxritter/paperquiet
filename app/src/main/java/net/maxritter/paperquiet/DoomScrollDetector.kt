@@ -53,6 +53,7 @@ class DoomScrollDetector {
     private val deltas = StreamCounter()
     private val items = StreamCounter()
     private val pulses = StreamCounter()
+    private val counters = listOf(coordinates, deltas, items, pulses)
     private val axis = ScrollAxisState()
 
     private var owner = ""
@@ -77,15 +78,15 @@ class DoomScrollDetector {
     }
 
     private fun clearSession() {
-        coordinates.clear()
-        deltas.clear()
-        items.clear()
-        pulses.clear()
+        counters.forEach { it.clear() }
         sessionStartAt = Long.MIN_VALUE
         lastMeaningfulScrollAt = Long.MIN_VALUE
         lastKeepaliveAt = Long.MIN_VALUE
         sawExplicitStream = false
     }
+
+    private fun gapElapsed(since: Long, at: Long, gapMs: Long): Boolean =
+        since == Long.MIN_VALUE || at - since >= gapMs
 
     fun checkCalm(now: Long): Boolean {
         if (!active) return false
@@ -113,53 +114,46 @@ class DoomScrollDetector {
     }
 
     private fun syncSession(pkg: String, at: Long) {
-        if (owner != pkg || (lastTime != Long.MIN_VALUE && at < lastTime)) {
-            reset()
-        } else if (active) {
-            checkCalm(at)
-        } else if (
-            sessionStartAt != Long.MIN_VALUE &&
-                at - lastMeaningfulScrollAt >= CALM_RESET_MS
-        ) {
-            clearSession()
-            axis.reset()
+        val expiredIdle =
+            sessionStartAt != Long.MIN_VALUE && at - lastMeaningfulScrollAt >= CALM_RESET_MS
+        when {
+            owner != pkg || (lastTime != Long.MIN_VALUE && at < lastTime) -> reset()
+            active -> checkCalm(at)
+            expiredIdle -> {
+                clearSession()
+                axis.reset()
+            }
         }
         owner = pkg
     }
 
+    private fun recordExplicit(counter: StreamCounter, at: Long, delta: Float?): Float {
+        if (delta == null) return 0f
+        sawExplicitStream = true
+        counter.record(at, delta)
+        return delta.coerceAtLeast(0f)
+    }
+
     private fun measureVertical(event: ScrollEvent): Pair<Float, Float> {
         val height = event.windowHeight.coerceAtLeast(1)
-        var explicitVertical = 0f
-        var fallbackVertical = 0f
-
-        axis.measureCoordinates(event, height)?.let { delta ->
-            sawExplicitStream = true
-            if (delta > 0f) {
-                explicitVertical = maxOf(explicitVertical, delta)
-                coordinates.record(event.at, delta)
-            }
-        }
-        if (event.hasDeltaY) {
-            sawExplicitStream = true
-            val delta = event.deltaY.toFloat() / height
-            if (delta > 0f) {
-                explicitVertical = maxOf(explicitVertical, delta)
-                deltas.record(event.at, delta)
-            }
-        }
-        axis.measureItems(event)?.let { delta ->
-            sawExplicitStream = true
-            if (delta > 0f) {
-                explicitVertical = maxOf(explicitVertical, delta)
-                items.record(event.at, delta)
-            }
-        }
-        axis.measureFallbackPulse(event)?.let { delta ->
-            fallbackVertical = maxOf(fallbackVertical, delta)
-            if (!sawExplicitStream) pulses.record(event.at, delta)
-        }
-
+        val deltaY = if (event.hasDeltaY) event.deltaY.toFloat() / height else null
+        val explicitVertical = maxOf(
+            recordExplicit(coordinates, event.at, axis.measureCoordinates(event, height)),
+            recordExplicit(deltas, event.at, deltaY),
+            recordExplicit(items, event.at, axis.measureItems(event)),
+        )
+        val fallbackVertical = axis.measureFallbackPulse(event) ?: 0f
+        if (!sawExplicitStream) pulses.record(event.at, fallbackVertical)
         return explicitVertical to fallbackVertical
+    }
+
+    private fun updateActiveKeepalive(at: Long, explicitVertical: Float, fallbackVertical: Float) {
+        val signal = if (sawExplicitStream) explicitVertical else fallbackVertical
+        val minGap = if (sawExplicitStream) MOVE_GAP_MS else FALLBACK_KEEPALIVE_GAP_MS
+        if (signal >= ACTIVE_KEEPALIVE_SCREENS && gapElapsed(lastKeepaliveAt, at, minGap)) {
+            lastMeaningfulScrollAt = at
+            lastKeepaliveAt = at
+        }
     }
 
     private fun settle(
@@ -169,40 +163,25 @@ class DoomScrollDetector {
         triggerAfterMs: Long,
     ): Boolean {
         if (active) {
-            val realKeepalive =
-                explicitVertical >= ACTIVE_KEEPALIVE_SCREENS &&
-                    (lastKeepaliveAt == Long.MIN_VALUE || at - lastKeepaliveAt >= MOVE_GAP_MS)
-            val fallbackKeepalive =
-                !sawExplicitStream &&
-                    fallbackVertical >= ACTIVE_KEEPALIVE_SCREENS &&
-                    (lastKeepaliveAt == Long.MIN_VALUE ||
-                        at - lastKeepaliveAt >= FALLBACK_KEEPALIVE_GAP_MS)
-            if (realKeepalive || fallbackKeepalive) {
-                lastMeaningfulScrollAt = at
-                lastKeepaliveAt = at
-            }
+            updateActiveKeepalive(at, explicitVertical, fallbackVertical)
             return true
         }
 
-        val meaningful =
-            explicitVertical >= 0.12f || (!sawExplicitStream && fallbackVertical >= 0.20f)
-        if (!meaningful) return false
+        val signal = if (sawExplicitStream) explicitVertical else fallbackVertical
+        val threshold = if (sawExplicitStream) 0.12f else 0.20f
+        if (signal < threshold) return false
 
         if (sessionStartAt == Long.MIN_VALUE) sessionStartAt = at
         lastMeaningfulScrollAt = at
 
-        val maxScreens = maxOf(coordinates.screens, deltas.screens, items.screens, pulses.screens)
-        val maxMoves = maxOf(coordinates.moves, deltas.moves, items.moves, pulses.moves)
-        val longEnough = at - sessionStartAt >= triggerAfterMs
-        val scrolledEnough = maxScreens >= MIN_SESSION_SCREENS || maxMoves >= MIN_SESSION_MOVES
+        val scrolledEnough =
+            counters.maxOf { it.screens } >= MIN_SESSION_SCREENS ||
+                counters.maxOf { it.moves } >= MIN_SESSION_MOVES
+        if (at - sessionStartAt < triggerAfterMs || !scrolledEnough) return false
 
-        if (longEnough && scrolledEnough) {
-            active = true
-            triggeredAt = at
-            lastMeaningfulScrollAt = at
-            lastKeepaliveAt = at
-            return true
-        }
-        return false
+        active = true
+        triggeredAt = at
+        lastKeepaliveAt = at
+        return true
     }
 }
