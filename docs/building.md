@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **Java 21** (Temurin or OpenJDK 21)
-- **Android SDK:** `platforms;android-37.0`, `build-tools;37.0.0`, `platform-tools` (`adb`)
+- **Android SDK:** `platforms;android-37.1`, `build-tools;37.0.0`, `platform-tools` (`adb`)
 - `ANDROID_HOME` set, with `$ANDROID_HOME/platform-tools` and `$ANDROID_HOME/build-tools/37.0.0` on `PATH`
 
 ## Build variants

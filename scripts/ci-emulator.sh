@@ -28,10 +28,10 @@ sdkmanager --install "platform-tools" "emulator" "$image" > "$RUNNER_TEMP/sdk.lo
 printf 'no\n' | avdmanager create avd --name "qa$api" --package "$image"
 config="$ANDROID_AVD_HOME/qa$api.avd/config.ini"
 sed -i -E '/^(disk.dataPartition.size|hw.lcd.(height|width|density)|hw.keyboard|hw.ramSize) *=/d' "$config"
-printf '%s\n' 'disk.dataPartition.size=2560M' 'hw.lcd.height=1600' 'hw.lcd.width=720' 'hw.lcd.density=320' 'hw.keyboard=yes' 'hw.ramSize=2400' >> "$config"
+printf '%s\n' 'disk.dataPartition.size=3072M' 'hw.lcd.height=1600' 'hw.lcd.width=720' 'hw.lcd.density=320' 'hw.keyboard=yes' 'hw.ramSize=3072' >> "$config"
 adb start-server
 emulator -avd "qa$api" -port 5570 -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics \
-  -gpu swiftshader -cores 2 -partition-size 2560 -memory 2400 > "$RUNNER_TEMP/avd.log" 2>&1 &
+  -gpu swiftshader -cores 2 -partition-size 3072 -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 &
 emu=$!
 trap 'kill "$emu" 2>/dev/null || true' EXIT
 serial=emulator-5570

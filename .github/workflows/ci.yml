@@ -35,7 +35,7 @@ jobs:
 
       - name: Install Android 17 SDK and check shell scripts
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.1' 'build-tools;37.0.0'
           shellcheck scripts/ci-emulator.sh scripts/sign.sh
 
       - name: Verify Gradle wrapper, test, lint and assemble variants

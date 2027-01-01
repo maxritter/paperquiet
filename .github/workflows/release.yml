@@ -127,11 +127,11 @@ jobs:
 
       - name: Install Android 17 SDK
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.1' 'build-tools;37.0.0'
 
       - name: Assemble unsigned FOSS APK
         run: |
-          echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | shasum -c -a 256 -
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | shasum -c -a 256 -
           ./gradlew --no-daemon --max-workers=3 :app:assembleWebsite
           mkdir -p build/release
           cp app/build/outputs/apk/website/app-website-unsigned.apk build/release/unsigned.apk
@@ -400,7 +400,7 @@ jobs:
         env:
           CLOSED_BETA: ${{ inputs.play_closed_beta }}
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.0' 'build-tools;37.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-37.1' 'build-tools;37.0.0'
           ./gradlew "-PclosedBeta=$CLOSED_BETA" --no-daemon --max-workers=3 :app:bundlePlay
 
       - name: Validate AAB metadata and sign when upload secrets are configured
