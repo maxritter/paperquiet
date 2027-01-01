@@ -2,6 +2,14 @@
 
 FOSS APKs are published on [GitHub Releases](https://github.com/maxritter/paperquiet/releases).
 
+## 0.7.1 – 2027-01-01
+
+### Added
+- Configurable **Turn gray after scrolling** delay (**Settings → App grayscale**) with `1`, `2` (default), `5`, or `10` minute options so grayscale does not trigger after a brief scroll.
+
+### Fixed
+- Reliable color recovery 25 seconds after scrolling stops by unifying Accessibility scroll timestamps on `SystemClock.uptimeMillis()` and ignoring synthetic background scroll pulses on apps with explicit scroll deltas.
+
 ## 0.7.0 – 2027-01-01
 
 ### Added
