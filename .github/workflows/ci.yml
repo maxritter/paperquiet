@@ -40,7 +40,7 @@ jobs:
 
       - name: Verify Gradle wrapper, test, lint and assemble variants
         run: |
-          echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | shasum -c -a 256 -
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | shasum -c -a 256 -
           ./gradlew -PclosedBeta=true --no-daemon --max-workers=3 \
             :app:testDebugUnitTest \
             :app:lintDebug :app:lintPersonal :app:lintWebsite :app:lintPlay \

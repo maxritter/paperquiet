@@ -1,0 +1,94 @@
+name: Bug report
+description: Report a bug or unexpected behavior in Paperquiet
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Please avoid posting private screenshots containing personal calendars, contacts, or full app lists.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the bug and what you expected instead.
+      placeholder: Gentle Buzz did not trigger after 1 minute in ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Scroll for ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: android_version
+    attributes:
+      label: Android version
+      options:
+        - Android 15 (API 35)
+        - Android 16 (API 36)
+        - Android 17 (API 37)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device model
+      placeholder: e.g., Pixel 7a, Galaxy S25
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Paperquiet version
+      description: Found in Settings → About
+      placeholder: e.g., 0.7.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_source
+    attributes:
+      label: Install source
+      options:
+        - Google Play closed beta
+        - GitHub Release APK
+        - Built from source
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: Relevant optional permissions enabled
+      options:
+        - label: Accessibility service (app detection & scroll grayscale)
+        - label: Android Modes (Do Not Disturb / grayscale)
+        - label: Calendar access
+        - label: Weather (manual city or approximate location)
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error details (optional)
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I am using the latest Paperquiet release
+          required: true
+        - label: I searched existing issues to avoid duplicates
+          required: true

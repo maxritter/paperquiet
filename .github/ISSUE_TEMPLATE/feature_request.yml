@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest an improvement that fits Paperquiet's minimalist scope
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Paperquiet stays deliberately focused: no accounts, ads, analytics, screen overlays, or hard app lockouts (see [PRODUCT.md](https://github.com/maxritter/paperquiet/blob/main/PRODUCT.md)).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the real-world friction you hit today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: How should this work while keeping Paperquiet simple and quiet?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+      description: Workarounds or other approaches you considered.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues to avoid duplicates
+          required: true
+        - label: This aligns with Paperquiet's privacy and minimalism boundaries in PRODUCT.md
+          required: true

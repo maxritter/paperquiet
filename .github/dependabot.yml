@@ -6,9 +6,31 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+    labels:
+      - dependencies
+      - ci
+
   - package-ecosystem: gradle
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # CI verifies gradle-wrapper.jar against a pinned SHA-256 checksum; update wrapper intentionally with CI checksum.
+      - dependency-name: "gradle-wrapper"
+    groups:
+      android-and-kotlin:
+        patterns:
+          - "com.android.*"
+          - "org.jetbrains.kotlin*"
+          - "androidx.*"
+      other-gradle:
+        patterns:
+          - "*"
+    labels:
+      - dependencies
