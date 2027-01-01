@@ -7,142 +7,142 @@ import org.junit.Test
 class ExperienceTest : WithAppStrings() {
 
     @Test
-    fun fastVerticalBurstTriggersAndAlternatingStreamsDoNotDoubleCount() {
+    fun shortScrollBurstDoesNotTriggerBeforeConfiguredMinutes() {
         val detector = DoomScrollDetector()
-        // Alternating coordinate + delta reports for the same scroll must not double-count.
-        repeat(3) { n ->
+        // Scrolling 8 screens in 4 seconds must NOT trigger grayscale under the 2-minute default.
+        repeat(9) { n ->
             assertFalse(
                 detector.onScroll(
                     ScrollEvent(
                         pkg = "web",
                         at = n * 500L,
+                        scrollY = n * 1800,
+                        deltaY = -1,
+                        windowHeight = 2000,
+                    ),
+                    triggerAfterMs = 120_000L,
+                )
+            )
+        }
+        assertFalse(detector.active)
+    }
+
+    @Test
+    fun alternatingStreamsDoNotDoubleCountAndTriggerAfterConfiguredDelay() {
+        val detector = DoomScrollDetector()
+        val triggerAfterMs = 60_000L
+        // Alternating coordinate + delta reports over 50 s stay below 60 s threshold.
+        for (n in 0..5) {
+            assertFalse(
+                detector.onScroll(
+                    ScrollEvent(
+                        pkg = "web",
+                        at = n * 10_000L,
                         scrollY = n * 1000,
                         deltaY = -1,
                         windowHeight = 2000,
-                    )
+                    ),
+                    triggerAfterMs = triggerAfterMs,
                 )
             )
             assertFalse(
                 detector.onScroll(
                     ScrollEvent(
                         pkg = "web",
-                        at = n * 500L + 30L,
+                        at = n * 10_000L + 30L,
                         scrollY = 0,
                         deltaY = 1000,
                         windowHeight = 2000,
-                    )
+                    ),
+                    triggerAfterMs = triggerAfterMs,
                 )
             )
         }
-        // Reaching 3.5 screens stays calm; reaching 4.0 vertical screens in < 20s triggers grayscale.
-        repeat(5) { n ->
-            assertFalse(
-                detector.onScroll(
-                    ScrollEvent(
-                        pkg = "web",
-                        at = 1600L + n * 400L,
-                        scrollY = (n + 3) * 1000,
-                        deltaY = -1,
-                        windowHeight = 2000,
-                    )
-                )
-            )
-        }
+        assertFalse(detector.active)
+        // Once scrolling continues past 60 s with >= 4 moves, grayscale triggers.
         assertTrue(
             detector.onScroll(
                 ScrollEvent(
                     pkg = "web",
-                    at = 3600L,
-                    scrollY = 8000,
+                    at = 70_000L,
+                    scrollY = 6000,
                     deltaY = -1,
                     windowHeight = 2000,
-                )
+                ),
+                triggerAfterMs = triggerAfterMs,
             )
         )
         assertTrue(detector.active)
     }
 
     @Test
-    fun slowReelsCadenceWithViewingPausesTriggersSustainedRegime() {
+    fun pausingBeforeThresholdResetsScrollSession() {
         val detector = DoomScrollDetector()
-        // 8 swipes spaced by 5 seconds (viewing pauses between clips) = 40 s total (< 45 s window).
-        var triggered = false
-        for (i in 0..8) {
-            triggered =
+        val triggerAfterMs = 60_000L
+        // Scroll for 40 s, then pause 30 s (> 25 s calm reset) while reading an article.
+        for (i in 0..4) {
+            assertFalse(
                 detector.onScroll(
-                    ScrollEvent(
-                        pkg = "reels",
-                        at = i * 5_000L,
-                        deltaY = 1800,
-                        windowHeight = 2000,
-                    )
+                    ScrollEvent(pkg = "feed", at = i * 10_000L, deltaY = 1500, windowHeight = 2000),
+                    triggerAfterMs = triggerAfterMs,
                 )
+            )
         }
-        assertTrue(triggered)
-        assertTrue(detector.active)
-    }
-
-    @Test
-    fun slowClipViewingWithTenSecondPausesStillAccumulatesOverFortyFiveSeconds() {
-        val detector = DoomScrollDetector()
-        // 7 full-screen swipes spaced every 7 seconds (42 s total) -> >= 6.0 screens in 45 s.
-        var triggered = false
-        for (i in 0..6) {
-            triggered =
-                detector.onScroll(
-                    ScrollEvent(
-                        pkg = "tiktok",
-                        at = i * 7_000L,
-                        deltaY = 2000,
-                        windowHeight = 2000,
-                    )
-                )
-        }
-        assertTrue(triggered)
+        // Resuming at t = 70_000 starts a fresh session rather than triggering immediately.
+        assertFalse(
+            detector.onScroll(
+                ScrollEvent(pkg = "feed", at = 70_000L, deltaY = 1500, windowHeight = 2000),
+                triggerAfterMs = triggerAfterMs,
+            )
+        )
+        assertFalse(detector.active)
     }
 
     @Test
     fun horizontalSwipesAndTinyFiniteListsAreIgnored() {
         val detector = DoomScrollDetector()
-        // Horizontal carousel deltas
-        repeat(20) { i ->
+        // Horizontal carousel deltas over 2 minutes
+        repeat(15) { i ->
             assertFalse(
                 detector.onScroll(
                     ScrollEvent(
                         pkg = "photos",
-                        at = i * 300L,
+                        at = i * 10_000L,
                         deltaX = 1200,
                         deltaY = 100,
                         windowHeight = 2000,
-                    )
+                    ),
+                    triggerAfterMs = 60_000L,
                 )
             )
         }
         // HorizontalScrollView / ViewPager class names
-        repeat(20) { i ->
+        repeat(15) { i ->
             assertFalse(
                 detector.onScroll(
                     ScrollEvent(
                         pkg = "photos",
-                        at = 10_000L + i * 300L,
+                        at = 200_000L + i * 10_000L,
                         deltaY = 1500,
                         className = "androidx.viewpager2.widget.ViewPager2",
                         windowHeight = 2000,
-                    )
+                    ),
+                    triggerAfterMs = 60_000L,
                 )
             )
         }
         // Tiny finite list (itemCount = 4)
-        repeat(20) { i ->
+        repeat(15) { i ->
             assertFalse(
                 detector.onScroll(
                     ScrollEvent(
                         pkg = "picker",
-                        at = 20_000L + i * 300L,
+                        at = 400_000L + i * 10_000L,
                         deltaY = 1500,
                         itemCount = 4,
                         windowHeight = 2000,
-                    )
+                    ),
+                    triggerAfterMs = 60_000L,
                 )
             )
         }
@@ -150,49 +150,57 @@ class ExperienceTest : WithAppStrings() {
     }
 
     @Test
-    fun calmResetAndMinimumHoldHysteresisWorkCleanly() {
+    fun colorReturnsAfterStoppingScrollAndIgnoresSyntheticFallbackTicks() {
         val detector = DoomScrollDetector()
-        // Trigger fast burst at t = 1_000 .. 3_000
-        for (i in 0..5) {
+        val triggerAfterMs = 60_000L
+        // Scroll steadily for 60 s -> triggers at t = 60_000
+        for (i in 0..6) {
             detector.onScroll(
                 ScrollEvent(
                     pkg = "feed",
-                    at = 1_000L + i * 400L,
-                    deltaY = 1800,
+                    at = i * 10_000L,
+                    deltaY = 1600,
                     windowHeight = 2000,
-                )
+                ),
+                triggerAfterMs = triggerAfterMs,
             )
         }
         assertTrue(detector.active)
-        // Within 15 s hold -> stays active
-        assertTrue(detector.checkCalm(10_000L))
-        // 20 s after trigger (< 25 s calm reset) -> still active
-        assertTrue(detector.checkCalm(23_000L))
-        // Additional meaningful scroll at t = 23_000 extends calm window
+        // Within 10 s hold -> stays active
+        assertTrue(detector.checkCalm(68_000L))
+        // Synthetic fallback events (no coords/deltas) on an explicit-delta app must NOT keep grayscale stuck
         assertTrue(
             detector.onScroll(
-                ScrollEvent(pkg = "feed", at = 23_000L, deltaY = 1000, windowHeight = 2000)
+                ScrollEvent(pkg = "feed", at = 80_000L, windowHeight = 2000),
+                triggerAfterMs = triggerAfterMs,
             )
         )
-        assertTrue(detector.checkCalm(40_000L))
-        // 25 s after last scroll (t = 48_000) -> restores Color!
-        assertFalse(detector.checkCalm(48_000L))
+        // 25 s after last REAL scroll (t = 85_000) -> restores Color!
+        assertFalse(detector.checkCalm(85_000L))
         assertFalse(detector.active)
 
-        // Leaving app / screen lock calls reset() immediately
-        for (i in 0..5) {
+        // Real scroll extends calm window while active
+        for (i in 0..6) {
             detector.onScroll(
-                ScrollEvent(
-                    pkg = "feed",
-                    at = 50_000L + i * 400L,
-                    deltaY = 1800,
-                    windowHeight = 2000,
-                )
+                ScrollEvent(pkg = "feed", at = 100_000L + i * 10_000L, deltaY = 1600, windowHeight = 2000),
+                triggerAfterMs = triggerAfterMs,
             )
         }
         assertTrue(detector.active)
-        detector.reset()
+        assertTrue(
+            detector.onScroll(
+                ScrollEvent(pkg = "feed", at = 180_000L, deltaY = 1200, windowHeight = 2000),
+                triggerAfterMs = triggerAfterMs,
+            )
+        )
+        assertTrue(detector.checkCalm(195_000L))
+        assertFalse(detector.checkCalm(205_000L))
         assertFalse(detector.active)
+
+        // Choices.withDoomMinutes validates allowed intervals
+        assertEquals(2, Choices().doomMinutes)
+        assertEquals(5, Choices().withDoomMinutes(5).doomMinutes)
+        assertEquals(DEFAULT_DOOM_GRAY_MINUTES, Choices().withDoomMinutes(99).doomMinutes)
     }
 
     @Test

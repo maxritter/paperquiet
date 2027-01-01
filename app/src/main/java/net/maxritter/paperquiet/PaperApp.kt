@@ -227,6 +227,7 @@ class PaperApp : Application() {
                 grayAlways = emptySet(),
                 grayDoom = emptySet(),
                 grayExplicitColor = emptySet(),
+                doomMinutes = DEFAULT_DOOM_GRAY_MINUTES,
                 pausedOpen = emptySet(),
                 buzzOn = emptySet(),
                 buzzOff = emptySet(),

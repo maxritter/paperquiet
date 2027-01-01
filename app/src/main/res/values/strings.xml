@@ -98,9 +98,12 @@
     <string name="gentle_buzz">"Gentle Buzz"</string>
     <string name="go_back">"Go back"</string>
     <string name="go_home">"Go home"</string>
+    <string name="gray_after_scrolling">"Turn gray after scrolling"</string>
+    <string name="gray_delay_hint_many">"After %1$d minutes of scrolling. Color returns 25 s after you stop."</string>
+    <string name="gray_delay_hint_one">"After 1 minute of scrolling. Color returns 25 s after you stop."</string>
     <string name="gray_mode_always_hint">"Gray whenever this app is open."</string>
     <string name="gray_mode_color_hint">"Always stays in color."</string>
-    <string name="gray_mode_doom_hint">"Turns gray as you scroll. Color returns after a pause."</string>
+    <string name="gray_mode_doom_hint">"Turns gray after sustained scrolling. Color returns 25 s after you stop."</string>
     <string name="grayscale">"Grayscale"</string>
     <string name="grayscale_permissions_saved_hint">"Choices saved. Finish setup to enable."</string>
     <string name="hidden_apps">"Hidden apps"</string>

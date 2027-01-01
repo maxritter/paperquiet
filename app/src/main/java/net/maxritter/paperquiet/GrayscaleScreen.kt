@@ -185,7 +185,27 @@ private fun MainActivity.GrayscaleNoticeBanner(c: Choices, onSetup: () -> Unit) 
         }
         paper.issue?.let { Hint(it) }
         FadeFeedsCard(Modifier.padding(top = 8.dp))
+        DoomDelayControls(c)
     }
+}
+
+@Composable
+private fun MainActivity.DoomDelayControls(c: Choices) {
+    val segments = DOOM_GRAY_MINUTES.map { mins -> Segment(mins, "$mins min") }
+    Spacer(Modifier.height(10.dp))
+    Type(
+        word(R.string.gray_after_scrolling),
+        18,
+        face,
+        Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
+    )
+    SegmentedControl(segments, selected = c.doomMinutes) { mins ->
+        paper.change(c.withDoomMinutes(mins))
+    }
+    Hint(
+        if (c.doomMinutes == 1) word(R.string.gray_delay_hint_one)
+        else word(R.string.gray_delay_hint_many, c.doomMinutes)
+    )
 }
 
 @Composable

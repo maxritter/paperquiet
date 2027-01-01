@@ -2,6 +2,9 @@ package net.maxritter.paperquiet
 
 import java.time.ZonedDateTime
 
+internal val DOOM_GRAY_MINUTES = listOf(1, 2, 5, 10)
+internal const val DEFAULT_DOOM_GRAY_MINUTES = 2
+
 enum class Stock {
     Book,
     Bare;
@@ -36,6 +39,7 @@ data class Choices(
     val grayAlways: Set<String> = emptySet(),
     val grayDoom: Set<String> = emptySet(),
     val grayExplicitColor: Set<String> = emptySet(),
+    val doomMinutes: Int = DEFAULT_DOOM_GRAY_MINUTES,
     val pausedOpen: Set<String> = emptySet(),
     val buzzOn: Set<String> = emptySet(),
     val buzzOff: Set<String> = emptySet(),
@@ -71,6 +75,9 @@ data class Choices(
             grayExplicitColor =
                 if (mode == AppGray.Color) grayExplicitColor + pkg else grayExplicitColor - pkg,
         )
+
+    fun withDoomMinutes(minutes: Int) =
+        copy(doomMinutes = if (minutes in DOOM_GRAY_MINUTES) minutes else DEFAULT_DOOM_GRAY_MINUTES)
 
     fun applySuggestedGray(packages: Set<String>): Choices {
         val eligible = packages - grayAlways - grayDoom - grayExplicitColor

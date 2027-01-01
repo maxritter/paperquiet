@@ -189,6 +189,9 @@ internal fun SharedPreferences.load(): Choices {
         grayAlways = list("grayAlways").toSet(),
         grayDoom = list("grayDoom").toSet(),
         grayExplicitColor = list("grayExplicitColor").toSet(),
+        doomMinutes =
+            getInt("doomMinutes", DEFAULT_DOOM_GRAY_MINUTES)
+                .takeIf { it in DOOM_GRAY_MINUTES } ?: DEFAULT_DOOM_GRAY_MINUTES,
         pausedOpen = list("pausedOpen").toSet(),
         buzzOn = buzzOn,
         buzzOff = buzzOff,
@@ -208,6 +211,7 @@ internal fun SharedPreferences.save(c: Choices) = edit {
     putString("grayAlways", c.grayAlways.joinToString("|"))
     putString("grayDoom", c.grayDoom.joinToString("|"))
     putString("grayExplicitColor", c.grayExplicitColor.joinToString("|"))
+    putInt("doomMinutes", c.doomMinutes)
     putString("pausedOpen", c.pausedOpen.joinToString("|"))
     putString("buzzOn", c.buzzOn.joinToString("|"))
     putString("buzzOff", c.buzzOff.joinToString("|"))

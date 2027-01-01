@@ -120,11 +120,13 @@ class Margin : AccessibilityService() {
 
     private fun onScroll(pkg: String, e: AccessibilityEvent) {
         if (!canTrackDoomScroll(pkg, e)) return
+        val now = SystemClock.uptimeMillis()
+        val triggerAfterMs = paper.state.doomMinutes * 60_000L
         val active =
             detector.onScroll(
                 ScrollEvent(
                     pkg = pkg,
-                    at = e.eventTime,
+                    at = now,
                     scrollX = e.scrollX,
                     scrollY = e.scrollY,
                     deltaX = e.scrollDeltaX,
@@ -134,10 +136,11 @@ class Margin : AccessibilityService() {
                     itemCount = e.itemCount,
                     className = e.className?.toString().orEmpty(),
                     windowHeight = windowHeight(),
-                )
+                ),
+                triggerAfterMs = triggerAfterMs,
             )
         paper.setDoomActive(active)
-        if (active) scheduleCalmCheck(e.eventTime) else handler.removeCallbacks(calmCheck)
+        if (active) scheduleCalmCheck(now) else handler.removeCallbacks(calmCheck)
     }
 
     override fun onDestroy() {

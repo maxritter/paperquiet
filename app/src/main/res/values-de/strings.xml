@@ -98,9 +98,12 @@
     <string name="gentle_buzz">"Sanfter Impuls"</string>
     <string name="go_back">"Zurück"</string>
     <string name="go_home">"Zur Startseite"</string>
+    <string name="gray_after_scrolling">"Grau nach Scrollen"</string>
+    <string name="gray_delay_hint_many">"Nach %1$d Minuten Scrollen. Farbe kehrt 25 Sek. nach dem Stoppen zurück."</string>
+    <string name="gray_delay_hint_one">"Nach 1 Minute Scrollen. Farbe kehrt 25 Sek. nach dem Stoppen zurück."</string>
     <string name="gray_mode_always_hint">"In dieser App immer grau."</string>
     <string name="gray_mode_color_hint">"Bleibt immer in Farbe."</string>
-    <string name="gray_mode_doom_hint">"Wird beim Scrollen grau. Nach einer Pause wieder farbig."</string>
+    <string name="gray_mode_doom_hint">"Wird nach längerem Scrollen grau. Farbe kehrt 25 Sek. nach dem Stoppen zurück."</string>
     <string name="grayscale">"Graustufen"</string>
     <string name="grayscale_permissions_saved_hint">"Auswahl gespeichert. Einrichtung abschließen."</string>
     <string name="hidden_apps">"Versteckte Apps"</string>
