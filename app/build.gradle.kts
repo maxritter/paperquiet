@@ -86,7 +86,7 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("play"))
 
 dependencies {
     if (!closedBeta) "playImplementation"("com.android.billingclient:billing:9.2.1")
-    implementation(platform("androidx.compose:compose-bom:2026.03.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
