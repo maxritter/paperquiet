@@ -9,9 +9,10 @@ import org.junit.Test
 
 class MindfulnessTest : WithAppStrings() {
     @Test
-    fun defaultGentleBuzzIntervalIsOneMinute() {
-        assertEquals(1, DEFAULT_BUZZ_MINUTES)
-        assertTrue(DEFAULT_BUZZ_MINUTES in BUZZ_INTERVALS)
+    fun defaultGentleBuzzIntervalIsOneMinuteWithThirtySecondOption() {
+        assertEquals(60, DEFAULT_BUZZ_SECONDS)
+        assertTrue(DEFAULT_BUZZ_SECONDS in BUZZ_INTERVALS)
+        assertTrue(30 in BUZZ_INTERVALS)
     }
 
     @Test
@@ -92,46 +93,46 @@ class MindfulnessTest : WithAppStrings() {
     fun reminderClockPausesOnQuietOrHomeAppliesSettleFloorAndResetsAfterTwoMinutesAway() {
         val timer = ReminderClock()
         // 4:50 in Instagram -> 10 s on Home -> return to Chrome gets 20 s settle floor (not 10 s!)
-        assertFalse(timer.update(0L, 5, counting = true))
-        assertFalse(timer.update(290_000L, 5, counting = false))
+        assertFalse(timer.update(0L, 300, counting = true))
+        assertFalse(timer.update(290_000L, 300, counting = false))
         assertEquals(0L, timer.next)
-        assertFalse(timer.update(300_000L, 5, counting = true))
+        assertFalse(timer.update(300_000L, 300, counting = true))
         assertEquals(300_000L + RESUME_SETTLE_MS, timer.next)
-        assertFalse(timer.update(319_999L, 5, counting = true))
-        assertTrue(timer.update(320_000L, 5, counting = true))
+        assertFalse(timer.update(319_999L, 300, counting = true))
+        assertTrue(timer.update(320_000L, 300, counting = true))
 
         // Continuous absence across Maps -> Home -> lock resets cleanly after 2 minutes (120_000 ms)
-        assertFalse(timer.update(440_000L, 5, counting = false))
-        assertFalse(timer.update(500_000L, 5, counting = false))
-        assertFalse(timer.update(560_000L, 5, counting = true))
+        assertFalse(timer.update(440_000L, 300, counting = false))
+        assertFalse(timer.update(500_000L, 300, counting = false))
+        assertFalse(timer.update(560_000L, 300, counting = true))
         assertEquals(560_000L + 300_000L, timer.next)
-        assertFalse(timer.update(859_999L, 5, counting = true))
-        assertTrue(timer.update(860_000L, 5, counting = true))
+        assertFalse(timer.update(859_999L, 300, counting = true))
+        assertTrue(timer.update(860_000L, 300, counting = true))
     }
 
     @Test
     fun leavingAtExactDeadlineDiscardsOverduePulseInsteadOfSurpriseBuzzOnReturn() {
         val timer = ReminderClock()
-        assertFalse(timer.update(0L, 5, counting = true))
+        assertFalse(timer.update(0L, 300, counting = true))
         // Leave right at 5:00 -> overdue pulse discarded, elapsed resets to 0
-        assertFalse(timer.update(300_000L, 5, counting = false))
+        assertFalse(timer.update(300_000L, 300, counting = false))
         assertEquals(0L, timer.next)
         // Return 5 seconds later -> full fresh 5-minute period
-        assertFalse(timer.update(305_000L, 5, counting = true))
+        assertFalse(timer.update(305_000L, 300, counting = true))
         assertEquals(305_000L + 300_000L, timer.next)
     }
 
     @Test
     fun onePulsePerPeriodForAllCadencesAndNeverCatchesUp() {
-        for (m in listOf(1, 2, 5, 10)) {
+        for (s in listOf(30, 60, 120, 300, 600)) {
             val timer = ReminderClock()
-            val interval = m * 60_000L
-            assertFalse(timer.update(0L, m, true))
-            assertFalse(timer.update(interval - 1L, m, true))
-            assertTrue(timer.update(interval, m, true))
-            assertFalse(timer.update(interval, m, true))
+            val interval = s * 1_000L
+            assertFalse(timer.update(0L, s, true))
+            assertFalse(timer.update(interval - 1L, s, true))
+            assertTrue(timer.update(interval, s, true))
+            assertFalse(timer.update(interval, s, true))
             // Jumping ahead 5x emits only once and schedules next full period
-            assertTrue(timer.update(interval * 5L, m, true))
+            assertTrue(timer.update(interval * 5L, s, true))
             assertEquals(interval * 6L, timer.next)
             assertFalse(timer.update(interval * 6L, 0, true))
             assertEquals(0L, timer.next)
@@ -141,10 +142,10 @@ class MindfulnessTest : WithAppStrings() {
     @Test
     fun changingIntervalStartsANewPeriod() {
         val timer = ReminderClock()
-        timer.update(500L, 1, true)
-        assertFalse(timer.update(60_499L, 5, true))
+        timer.update(500L, 60, true)
+        assertFalse(timer.update(60_499L, 300, true))
         assertEquals(360_499L, timer.next)
-        assertFalse(timer.update(60_500L, 5, true))
-        assertTrue(timer.update(360_499L, 5, true))
+        assertFalse(timer.update(60_500L, 300, true))
+        assertTrue(timer.update(360_499L, 300, true))
     }
 }

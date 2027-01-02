@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.core.app.ActivityCompat
@@ -15,7 +14,6 @@ import androidx.core.net.toUri
 
 enum class Access {
     Home,
-    Notifications,
     Modes,
     Accessibility,
     Calendar,
@@ -49,30 +47,10 @@ internal fun Context.isMarginAccessibilityEnabled(): Boolean {
     }
 }
 
-internal fun Context.areNotificationsReady(): Boolean {
-    val granted =
-        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    if (!granted) return false
-    val nm = service<NotificationManager>()
-    if (!nm.areNotificationsEnabled()) return false
-    val channel = nm.getNotificationChannel("gentle_buzz")
-    return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
-}
-
 private fun MainActivity.runtimeState(permission: String, askedKey: String): AccessState {
     val asked = paper.prefs.getBoolean(askedKey, false)
     val canAsk = !asked || ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
     return if (canAsk) AccessState.Available else AccessState.SettingsRequired
-}
-
-private fun MainActivity.notificationAccessState(): AccessState {
-    if (areNotificationsReady()) return AccessState.Granted
-    val granted =
-        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    return if (granted) AccessState.SettingsRequired
-    else runtimeState(Manifest.permission.POST_NOTIFICATIONS, "askedNotif")
 }
 
 private fun MainActivity.accessibilityAccessState(): AccessState =
@@ -93,7 +71,6 @@ private fun MainActivity.locationAccessState(): AccessState =
 fun MainActivity.accessState(access: Access): AccessState =
     when (access) {
         Access.Home -> if (isHome()) AccessState.Granted else AccessState.Available
-        Access.Notifications -> notificationAccessState()
         Access.Modes ->
             if (service<NotificationManager>().isNotificationPolicyAccessGranted)
                 AccessState.Granted
@@ -107,9 +84,12 @@ fun MainActivity.permissionItem(access: Access): PermissionItem {
     val (titleId, whyId) =
         when (access) {
             Access.Home -> R.string.default_launcher to R.string.perm_home_why
-            Access.Notifications -> R.string.notifications to R.string.perm_notifications_why
             Access.Modes -> R.string.android_modes to R.string.perm_modes_why
-            Access.Accessibility -> R.string.accessibility to R.string.perm_accessibility_why
+            Access.Accessibility ->
+                R.string.accessibility to
+                    if (supportsSystemGrayscale() && paper.state.hasGrayRules)
+                        R.string.perm_accessibility_why
+                    else R.string.perm_accessibility_buzz_why
             Access.Calendar -> R.string.calendar to R.string.perm_calendar_why
             Access.Location -> R.string.approximate_location to R.string.perm_location_why
         }
@@ -117,7 +97,7 @@ fun MainActivity.permissionItem(access: Access): PermissionItem {
 }
 
 fun MainActivity.neededPermissions(): List<Access> = buildList {
-    if (paper.state.hasGrayRules) {
+    if (supportsSystemGrayscale() && paper.state.hasGrayRules) {
         add(Access.Modes)
         add(Access.Accessibility)
     }
@@ -125,37 +105,22 @@ fun MainActivity.neededPermissions(): List<Access> = buildList {
     if (paper.weather.usesArea) add(Access.Location)
 }
 
+fun MainActivity.optionalWelcomePermissions(): List<Access> = buildList {
+    val needed = neededPermissions()
+    if (paper.reminderSeconds > 0 && Access.Accessibility !in needed) {
+        add(Access.Accessibility)
+    }
+}
+
+fun MainActivity.hasWelcomePermissionsStep(): Boolean =
+    neededPermissions().isNotEmpty() || optionalWelcomePermissions().isNotEmpty()
+
 fun MainActivity.isAccessReady(access: Access): Boolean {
     val s = accessState(access)
     return s == AccessState.Granted || s == AccessState.Connecting
 }
 
 fun MainActivity.missingNeededCount(): Int = neededPermissions().count { !isAccessReady(it) }
-
-fun MainActivity.settingsPermissionsSummary(): String {
-    val missing = missingNeededCount()
-    if (missing > 0) return word(R.string.permissions_to_set_up, missing)
-    val buzzNeedsNotif =
-        paper.reminderMinutes > 0 && accessState(Access.Notifications) != AccessState.Granted
-    return word(if (buzzNeedsNotif) R.string.notifications_off else R.string.all_set)
-}
-
-fun MainActivity.openNotificationSettings() {
-    val nm = service<NotificationManager>()
-    val channel = nm.getNotificationChannel("gentle_buzz")
-    val channelBlocked =
-        nm.areNotificationsEnabled() &&
-            channel?.importance == NotificationManager.IMPORTANCE_NONE
-    val intent =
-        if (channelBlocked)
-            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, "gentle_buzz")
-        else
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-    if (runCatching { startActivity(intent) }.isFailure) openAppInfo()
-}
 
 internal fun MainActivity.openAppInfo() {
     system(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
@@ -170,15 +135,6 @@ private fun MainActivity.requestHomeAccess() {
         if (launched.isSuccess) return
     }
     system(Intent(Settings.ACTION_HOME_SETTINGS))
-}
-
-private fun MainActivity.requestNotificationAccess(state: AccessState) {
-    if (state == AccessState.Available) {
-        paper.prefs.edit { putBoolean("askedNotif", true) }
-        requestNotificationsPermission()
-    } else {
-        openNotificationSettings()
-    }
 }
 
 private fun MainActivity.requestCalendarAccess(state: AccessState) {
@@ -206,7 +162,6 @@ fun MainActivity.requestAccess(access: Access, allowManageWhenGranted: Boolean =
     if (state == AccessState.Granted && !allowManageWhenGranted) return
     when (access) {
         Access.Home -> requestHomeAccess()
-        Access.Notifications -> requestNotificationAccess(state)
         Access.Modes -> openPolicy()
         Access.Accessibility ->
             if (state == AccessState.Granted) system(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

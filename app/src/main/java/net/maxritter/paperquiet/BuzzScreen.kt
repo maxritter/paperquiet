@@ -21,8 +21,8 @@ fun MainActivity.BuzzControls() {
     var pulseTrigger by remember { mutableIntStateOf(0) }
     var triggeredPulse by remember { mutableStateOf(paper.reminderPulse) }
     val segments =
-        BUZZ_INTERVALS.map { mins ->
-            Segment(mins, if (mins == 0) word(R.string.off) else "$mins min")
+        BUZZ_INTERVALS.map { secs ->
+            Segment(secs, shortDurationSegment(secs), description = durationAccessibilityLabel(secs))
         }
 
     fun triggerPulse(pulse: Pulse) {
@@ -32,10 +32,10 @@ fun MainActivity.BuzzControls() {
     }
 
     Type(word(R.string.buzz_interval), 20, face, Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
-    SegmentedControl(segments, selected = paper.reminderMinutes) { paper.setReminder(it) }
+    SegmentedControl(segments, selected = paper.reminderSeconds) { paper.setReminder(it) }
     Hint(
-        if (paper.reminderMinutes == 0) word(R.string.buzz_off_hint)
-        else word(R.string.buzz_on_hint, buzzIntervalLabel(paper.reminderMinutes))
+        if (paper.reminderSeconds == 0) word(R.string.buzz_off_hint)
+        else word(R.string.buzz_on_hint, buzzIntervalLabel(paper.reminderSeconds))
     )
 
     Spacer(Modifier.height(10.dp))
@@ -81,7 +81,13 @@ fun MainActivity.BuzzScreen() {
 
     Page(word(R.string.gentle_buzz), ::back) {
         Hint(word(R.string.buzz_intro))
-        BuzzStatusCard()
+        if (paper.focusPaused) {
+            val until =
+                Instant.ofEpochMilli(c.focusPausedUntil)
+                    .atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("HH:mm"))
+            Hint(word(R.string.focus_paused_until, until))
+        }
         Spacer(Modifier.height(10.dp))
         BuzzControls()
         SettingsGroup(word(R.string.where_it_buzzes)) {
@@ -100,46 +106,6 @@ fun MainActivity.BuzzScreen() {
                     divider = false,
                 ),
             )
-        }
-        if (paper.reminderMinutes > 0 && accessState(Access.Notifications) != AccessState.Granted) {
-            Spacer(Modifier.height(14.dp))
-            PaperCard { PermissionRow(permissionItem(Access.Notifications), divider = false) }
-        }
-    }
-}
-
-@Composable
-private fun MainActivity.BuzzStatusCard() {
-    if (paper.reminderMinutes <= 0) return
-    val paused = paper.buzzPausedUntil > System.currentTimeMillis()
-    PaperCard(Modifier.padding(top = 6.dp)) {
-        if (paused) {
-            val until =
-                Instant.ofEpochMilli(paper.buzzPausedUntil)
-                    .atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("HH:mm"))
-            Line(
-                word(R.string.resume),
-                RowStyle(
-                    icon = Mark.Play,
-                    caption = word(R.string.buzz_paused_until, until),
-                    showChevron = false,
-                    divider = false,
-                ),
-            ) {
-                paper.resumeBuzz()
-            }
-        } else {
-            Line(
-                word(R.string.pause_one_hour),
-                RowStyle(
-                    icon = Mark.Pause,
-                    showChevron = false,
-                    divider = false,
-                ),
-            ) {
-                paper.pauseBuzz(BUZZ_PAUSE_MS)
-            }
         }
     }
 }

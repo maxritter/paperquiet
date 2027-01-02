@@ -420,26 +420,20 @@ private fun WeatherStatusFooter(
 
 @Composable
 private fun WeatherAttributionFooter(onVisit: (String) -> Unit) {
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(14.dp))
     PaperCard {
         Line(
             word(R.string.weather_attribution),
-            RowStyle(icon = Mark.Portal, external = true),
-        ) {
-            onVisit(OPEN_METEO_HOME_URL)
-        }
-        Line(
-            word(R.string.weather_license),
             RowStyle(
-                icon = Mark.Info,
-                caption = word(R.string.weather_license_sources),
+                icon = Mark.Portal,
+                caption = "${word(R.string.weather_license)} · ${word(R.string.weather_license_sources)}",
                 external = true,
                 divider = false,
             ),
         ) {
-            onVisit(CC_BY_4_URL)
+            onVisit(OPEN_METEO_HOME_URL)
         }
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(4.dp))
     Hint(word(R.string.weather_privacy_note))
 }

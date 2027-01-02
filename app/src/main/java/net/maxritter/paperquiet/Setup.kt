@@ -4,6 +4,7 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.core.net.toUri
@@ -21,6 +22,7 @@ internal fun MainActivity.openPolicy() {
 @Composable
 fun MainActivity.SetupScreen() {
     tick
+    val graySupported = supportsSystemGrayscale()
     val needed = neededPermissions()
     val missing = needed.count { !isAccessReady(it) }
     val readyCount = needed.size - missing
@@ -51,20 +53,25 @@ fun MainActivity.SetupScreen() {
             )
         }
 
-        val grayAccess = listOf(Access.Modes, Access.Accessibility).filter { it !in needed }
-        if (grayAccess.isNotEmpty()) {
-            SettingsGroup(word(R.string.for_app_grayscale)) {
-                grayAccess.forEachIndexed { idx, access ->
-                    PermissionRow(
-                        permissionItem(access),
-                        allowManageWhenGranted = true,
-                        divider = idx < grayAccess.lastIndex,
-                    )
+        if (graySupported) {
+            val grayAccess = listOf(Access.Modes, Access.Accessibility).filter { it !in needed }
+            if (grayAccess.isNotEmpty()) {
+                SettingsGroup(word(R.string.for_app_grayscale)) {
+                    grayAccess.forEachIndexed { idx, access ->
+                        PermissionRow(
+                            permissionItem(access),
+                            allowManageWhenGranted = true,
+                            divider = idx < grayAccess.lastIndex,
+                        )
+                    }
                 }
             }
         }
 
-        val optionalAccess = listOf(Access.Notifications, Access.Calendar).filter { it !in needed }
+        val optionalCandidates =
+            if (graySupported) listOf(Access.Calendar)
+            else listOf(Access.Accessibility, Access.Calendar)
+        val optionalAccess = optionalCandidates.filter { it !in needed }
         if (optionalAccess.isNotEmpty()) {
             SettingsGroup(word(R.string.optional)) {
                 optionalAccess.forEachIndexed { idx, access ->
@@ -102,6 +109,10 @@ fun MainActivity.SetupScreen() {
 }
 
 private fun MainActivity.requestQuickSettingsTile() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        tell(word(R.string.add_paperquiet_from_quick_settings_edit))
+        return
+    }
     service<StatusBarManager>().requestAddTileService(
         ComponentName(this, PaperTile::class.java),
         "Paperquiet",

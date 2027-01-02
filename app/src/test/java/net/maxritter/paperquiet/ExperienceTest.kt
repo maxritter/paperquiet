@@ -197,10 +197,10 @@ class ExperienceTest : WithAppStrings() {
         assertFalse(detector.checkCalm(205_000L))
         assertFalse(detector.active)
 
-        // Choices.withDoomMinutes validates allowed intervals
-        assertEquals(2, Choices().doomMinutes)
-        assertEquals(5, Choices().withDoomMinutes(5).doomMinutes)
-        assertEquals(DEFAULT_DOOM_GRAY_MINUTES, Choices().withDoomMinutes(99).doomMinutes)
+        // Choices.withDoomSeconds defaults to 30 s and validates allowed intervals
+        assertEquals(30, Choices().doomSeconds)
+        assertEquals(300, Choices().withDoomSeconds(300).doomSeconds)
+        assertEquals(DEFAULT_DOOM_GRAY_SECONDS, Choices().withDoomSeconds(99).doomSeconds)
     }
 
     @Test

@@ -15,11 +15,11 @@ android {
     bundle.language.enableSplit = false
     defaultConfig {
         applicationId = "net.maxritter.paperquiet"
-        minSdk = 35
+        minSdk = 29
         targetSdk = 37
-        versionCode = 18
+        versionCode = 20
         buildConfigField("boolean", "FREE_BETA", "false")
-        versionName = "0.7.1"
+        versionName = "0.7.2"
         buildConfigField("String", "EDITION", "\"personal\"")
     }
     buildFeatures {

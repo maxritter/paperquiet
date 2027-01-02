@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.os.UserManager
 
 internal enum class Front(val counts: Boolean) {
     Paperquiet(false),
@@ -29,11 +28,27 @@ internal fun resolveFront(ctx: FrontContext, buzzes: (String) -> Boolean): Front
     return if (buzzes(pkg)) Front.Buzz else Front.Quiet
 }
 
-internal fun buzzIntervalLabel(minutes: Int): String =
-    when (minutes) {
-        0 -> word(R.string.off)
-        1 -> word(R.string.buzz_every_one_min)
-        else -> word(R.string.buzz_every_n_min, minutes)
+internal fun shortDurationSegment(seconds: Int): String =
+    when {
+        seconds == 0 -> word(R.string.off)
+        seconds < 60 -> "${seconds}s"
+        else -> "${seconds / 60}m"
+    }
+
+internal fun durationAccessibilityLabel(seconds: Int): String =
+    when {
+        seconds == 0 -> word(R.string.off)
+        seconds < 60 -> word(R.string.duration_seconds, seconds)
+        seconds == 60 -> word(R.string.duration_one_minute)
+        else -> word(R.string.duration_minutes, seconds / 60)
+    }
+
+internal fun buzzIntervalLabel(seconds: Int): String =
+    when {
+        seconds == 0 -> word(R.string.off)
+        seconds < 60 -> word(R.string.buzz_every_n_sec, seconds)
+        seconds == 60 -> word(R.string.buzz_every_one_min)
+        else -> word(R.string.buzz_every_n_min, seconds / 60)
     }
 
 class ReminderTimer(private val app: PaperApp) : Runnable {
@@ -44,7 +59,7 @@ class ReminderTimer(private val app: PaperApp) : Runnable {
 
     fun pause() {
         handler.removeCallbacks(this)
-        clock.update(SystemClock.elapsedRealtime(), app.reminderMinutes, counting = false)
+        clock.update(SystemClock.elapsedRealtime(), app.reminderSeconds, counting = false)
     }
 
     fun stop() {
@@ -63,7 +78,7 @@ class ReminderTimer(private val app: PaperApp) : Runnable {
         val interactive = power.isInteractive
         val locked = lock.isKeyguardLocked
         val counting = interactive && !locked && app.currentFront().counts
-        if (clock.update(now, app.reminderMinutes, counting)) {
+        if (clock.update(now, app.reminderSeconds, counting)) {
             app.playPulse(app.reminderPulse)
         }
         when {
@@ -73,21 +88,21 @@ class ReminderTimer(private val app: PaperApp) : Runnable {
         }
     }
 
-    private fun canRunReminder(): Boolean =
-        app.serviceRunning &&
-            app.reminderMinutes != 0 &&
-            app.purchase.available &&
-            app.service<UserManager>().isUserForeground
+    private fun canRunReminder(): Boolean {
+        if ((!app.serviceRunning && !app.guarding) || app.reminderSeconds == 0) return false
+        return app.purchase.available && app.isForegroundUser()
+    }
 
     private fun handleBuzzPause(): Boolean {
         val nowWall = System.currentTimeMillis()
-        if (app.buzzPausedUntil > nowWall) {
+        val pausedUntil = app.state.focusPausedUntil
+        if (pausedUntil > nowWall) {
             clock.reset()
-            handler.postDelayed(this, (app.buzzPausedUntil - nowWall).coerceAtLeast(1000L))
+            handler.postDelayed(this, (pausedUntil - nowWall).coerceAtLeast(1000L))
             return true
         }
-        if (app.buzzPausedUntil > 0L) {
-            app.resumeBuzz()
+        if (pausedUntil > 0L) {
+            app.resumeFocus()
             return true
         }
         return false

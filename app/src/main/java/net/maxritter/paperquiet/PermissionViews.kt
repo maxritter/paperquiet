@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 private fun accessIcon(access: Access): Mark =
     when (access) {
         Access.Home -> Mark.Home
-        Access.Notifications -> Mark.Bell
         Access.Modes -> Mark.AlwaysGray
         Access.Accessibility -> Mark.Accessibility
         Access.Calendar -> Mark.Calendar
@@ -48,8 +47,7 @@ private fun statusLabel(item: PermissionItem): String =
         AccessState.Connecting -> word(R.string.status_connecting)
         AccessState.Available -> word(R.string.action_allow)
         AccessState.SettingsRequired -> {
-            val isRuntime =
-                item.access in listOf(Access.Notifications, Access.Calendar, Access.Location)
+            val isRuntime = item.access in listOf(Access.Calendar, Access.Location)
             word(if (isRuntime) R.string.open_settings else R.string.set_up)
         }
     }

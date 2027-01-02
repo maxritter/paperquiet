@@ -131,6 +131,7 @@ data class RowStyle(
     val showChevron: Boolean = true,
     val external: Boolean = false,
     val divider: Boolean = true,
+    val minHeight: Dp = 58.dp,
     val trailing: (@Composable () -> Unit)? = null,
 )
 
@@ -153,7 +154,7 @@ private fun RowScope.RowLead(label: String, style: RowStyle) {
 fun Line(label: String, style: RowStyle = RowStyle(), onTap: (() -> Unit)? = null) {
     val mod =
         Modifier.fillMaxWidth()
-            .heightIn(min = 58.dp)
+            .heightIn(min = style.minHeight)
             .then(if (onTap != null) Modifier.clickable(role = Role.Button, onClick = onTap) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     Row(mod, verticalAlignment = Alignment.CenterVertically) {
@@ -185,7 +186,7 @@ fun SwitchLine(
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .heightIn(min = 58.dp)
+            .heightIn(min = style.minHeight)
             .toggleable(checked, role = Role.Switch) { onToggle(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

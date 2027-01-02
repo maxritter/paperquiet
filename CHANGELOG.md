@@ -2,6 +2,20 @@
 
 FOSS APKs are published on [GitHub Releases](https://github.com/maxritter/paperquiet/releases).
 
+## 0.7.2 – 2027-01-02
+
+### Added
+- Support for **Android 10 and later** (`minSdk = 29`). Paper Home, Gentle Buzz, Pause before opening, Weather, Calendar, Shortcuts, and in-app language switching run across Android 10–17; per-app grayscale via Android Modes stays clearly marked as Android 15+.
+- **30-second** option for **Gentle Buzz** (`Off`, `30s`, `1m`, `2m`, `5m`, `10m`) and **Grayscale** (`30s`, `1m`, `2m`, `5m`, `10m`). Scroll grayscale now defaults to `30s`.
+- Unified **Pause focus** card at the top of Settings (`15 min` / `1 hour`, synced with the Quick Settings tile) that pauses Gentle Buzz, Grayscale, and Pause before opening together.
+
+### Changed
+- Streamlined Settings and onboarding hierarchy, labels, and copy across English and German, with consistent icons on every row and a single scrollable list in Grayscale.
+- Gentle Buzz now runs directly inside Paperquiet's Accessibility service when enabled, removing background foreground-service noise.
+
+### Removed
+- `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` permissions from the manifest and setup flow.
+
 ## 0.7.1 – 2027-01-01
 
 ### Added

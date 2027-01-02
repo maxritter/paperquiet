@@ -38,6 +38,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 
+private fun nextWelcomeStep(from: Int, showPermStep: Boolean): Int =
+    if (from == 1 && !showPermStep) 3 else (from + 1).coerceAtMost(3)
+
+private fun prevWelcomeStep(from: Int, showPermStep: Boolean): Int =
+    if (from == 3 && !showPermStep) 1 else (from - 1).coerceAtLeast(0)
+
+private fun welcomeBarState(
+    step: Int,
+    showPermStep: Boolean,
+    ready: Boolean,
+    reduced: Boolean,
+): WelcomeBarState {
+    val total = if (showPermStep) 4 else 3
+    val visual = if (!showPermStep && step == 3) 2 else step
+    return WelcomeBarState(visual, total, ready, reduced)
+}
+
 @Composable
 fun MainActivity.Welcome() {
     tick
@@ -46,6 +63,8 @@ fun MainActivity.Welcome() {
     var step by rememberSaveable { mutableIntStateOf(paper.prefs.getInt("setupStep", 0).coerceIn(0, 3)) }
     var subScreen by remember { mutableStateOf<Screen?>(null) }
     var editedFavorites by rememberSaveable { mutableStateOf(false) }
+
+    val showPermStep = hasWelcomePermissionsStep()
 
     fun move(index: Int) {
         step = index
@@ -60,6 +79,7 @@ fun MainActivity.Welcome() {
     }
 
     LaunchedEffect(Unit) { seedDefaultReminderIfNeeded(c.ready) }
+    LaunchedEffect(step, showPermStep) { if (step == 2 && !showPermStep) move(3) }
 
     if (subScreen != null) {
         WelcomeNestedRoute(
@@ -74,11 +94,11 @@ fun MainActivity.Welcome() {
         return
     }
 
-    BackHandler(step > 0) { move(step - 1) }
+    BackHandler(step > 0) { move(prevWelcomeStep(step, showPermStep)) }
     Column(Modifier.fillMaxSize().padding(vertical = 14.dp)) {
         WelcomeTopBar(
-            WelcomeBarState(step, 4, c.ready, reduced),
-            onBack = { move(step - 1) },
+            welcomeBarState(step, showPermStep, c.ready, reduced),
+            onBack = { move(prevWelcomeStep(step, showPermStep)) },
             onFinish = ::finish,
         )
         AnimatedContent(
@@ -108,19 +128,21 @@ fun MainActivity.Welcome() {
         }
         Rule()
         Spacer(Modifier.height(14.dp))
-        WelcomeFooter(step, onMove = ::move, onFinish = ::finish)
+        WelcomeFooter(step, onNext = { move(nextWelcomeStep(step, showPermStep)) }, onFinish = ::finish)
     }
 }
 
 private fun MainActivity.seedDefaultReminderIfNeeded(ready: Boolean) {
-    if (!ready && !paper.prefs.contains("reminder") && paper.reminderMinutes == 0) {
-        paper.setReminder(DEFAULT_BUZZ_MINUTES)
+    val hasSaved = paper.prefs.contains("reminderSec") || paper.prefs.contains("reminder")
+    if (!ready && !hasSaved && paper.reminderSeconds == 0) {
+        paper.setReminder(DEFAULT_BUZZ_SECONDS)
     }
 }
 
 private fun MainActivity.completeWelcome(ready: Boolean, editedFavorites: Boolean) {
     if (ready) return
-    if (!paper.prefs.contains("reminder")) paper.setReminder(DEFAULT_BUZZ_MINUTES)
+    val hasSaved = paper.prefs.contains("reminderSec") || paper.prefs.contains("reminder")
+    if (!hasSaved) paper.setReminder(DEFAULT_BUZZ_SECONDS)
     val finalPinned =
         if (editedFavorites || paper.state.pinned.isNotEmpty()) paper.state.pinned
         else defaults(apps).map { it.id }

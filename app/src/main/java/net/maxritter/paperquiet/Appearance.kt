@@ -1,6 +1,7 @@
 package net.maxritter.paperquiet
 
-import android.view.WindowInsets
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -154,8 +155,9 @@ fun MainActivity.AppearanceScreen() {
             ) { next ->
                 hideBar = next
                 paper.prefs.edit { putBoolean("hideBar", next) }
-                val mask = WindowInsets.Type.statusBars()
-                if (next) window.insetsController?.hide(mask) else window.insetsController?.show(mask)
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                val mask = WindowInsetsCompat.Type.statusBars()
+                if (next) bars.hide(mask) else bars.show(mask)
             }
         }
     }

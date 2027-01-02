@@ -1,17 +1,25 @@
 package net.maxritter.paperquiet
 
 import android.app.NotificationManager
+import android.content.Context
 import android.media.AudioManager
+import android.os.Build
 import android.os.UserManager
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
 
-internal val BUZZ_INTERVALS = listOf(0, 1, 2, 5, 10)
-internal const val DEFAULT_BUZZ_MINUTES = 1
+internal val BUZZ_INTERVALS = listOf(0, 30, 60, 120, 300, 600)
+internal const val DEFAULT_BUZZ_SECONDS = 60
+internal const val FOCUS_PAUSE_SHORT_MS = 900_000L
 internal const val BUZZ_PAUSE_MS = 3_600_000L
 internal const val SESSION_RESET_MS = 120_000L
 internal const val RESUME_SETTLE_MS = 20_000L
+
+internal fun Context.isForegroundUser(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) service<UserManager>().isUserForeground
+    else true
 
 enum class Pulse(
     private val labelId: Int,
@@ -71,14 +79,24 @@ internal fun allowsPulse(conditions: PulseConditions): Boolean {
     return !(conditions.front == Front.Unknown && conditions.musicActive)
 }
 
+@Suppress("DEPRECATION")
+private fun Context.defaultVibrator(): Vibrator =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) service<VibratorManager>().defaultVibrator
+    else service<Vibrator>()
+
 fun PaperApp.playPulse(strength: Pulse, preview: Boolean = false): Boolean {
     if (!preview && !allowsPulse(currentPulseConditions())) return false
-    val motor = service<VibratorManager>().defaultVibrator
+    val motor = defaultVibrator()
     if (!motor.hasVibrator()) return false
-    motor.vibrate(
-        strength.effect(motor.hasAmplitudeControl()),
-        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
-    )
+    val effect = strength.effect(motor.hasAmplitudeControl())
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        motor.vibrate(
+            effect,
+            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
+        )
+    } else {
+        motor.vibrate(effect)
+    }
     return true
 }
 
@@ -87,11 +105,11 @@ private fun PaperApp.currentPulseConditions(): PulseConditions {
     return PulseConditions(
         filter = service<NotificationManager>().currentInterruptionFilter,
         audioMode = audio.mode,
-        currentUser = service<UserManager>().isUserForeground,
+        currentUser = isForegroundUser(),
         front = currentFront(),
         musicActive = audio.isMusicActive,
         recordingActive = audio.activeRecordingConfigurations.isNotEmpty(),
-        paused = buzzPausedUntil > System.currentTimeMillis(),
+        paused = focusPaused,
     )
 }
 
@@ -119,8 +137,8 @@ class ReminderClock {
         next = 0L
     }
 
-    fun update(now: Long, minutes: Int, counting: Boolean): Boolean {
-        val interval = if (minutes in BUZZ_INTERVALS && minutes > 0) minutes * 60_000L else 0L
+    fun update(now: Long, seconds: Int, counting: Boolean): Boolean {
+        val interval = if (seconds in BUZZ_INTERVALS && seconds > 0) seconds * 1_000L else 0L
         if (interval == 0L) {
             reset()
             return false

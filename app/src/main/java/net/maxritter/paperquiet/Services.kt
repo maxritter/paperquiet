@@ -8,12 +8,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 import kotlin.random.Random
 
 private val TRANSIENT_SYSTEM_PACKAGES =
@@ -53,19 +55,33 @@ class Margin : AccessibilityService() {
     private val screen =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == Intent.ACTION_SCREEN_OFF) {
-                    // Release grayscale immediately on screen lock.
-                    leave(immediate = true)
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        // Release grayscale immediately on screen lock and pause buzz cadence.
+                        leave(immediate = true)
+                        paper.usageTimer.pause()
+                    }
+                    Intent.ACTION_USER_BACKGROUND -> paper.usageTimer.stop()
+                    Intent.ACTION_USER_FOREGROUND,
+                    Intent.ACTION_SCREEN_ON,
+                    Intent.ACTION_USER_PRESENT -> paper.refreshReminder()
                 }
             }
         }
 
     override fun onCreate() {
         super.onCreate()
-        registerReceiver(
+        ContextCompat.registerReceiver(
+            this,
             screen,
-            IntentFilter(Intent.ACTION_SCREEN_OFF),
-            RECEIVER_NOT_EXPORTED,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_USER_FOREGROUND)
+                addAction(Intent.ACTION_USER_BACKGROUND)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 
@@ -73,7 +89,7 @@ class Margin : AccessibilityService() {
         current = this
         paper.guarding = true
         paper.sync(true)
-        paper.refreshReminder()
+        paper.updateBuzzService()
     }
 
     private fun currentKeyboard() =
@@ -82,9 +98,12 @@ class Margin : AccessibilityService() {
             .orEmpty()
 
     private fun windowHeight(): Int =
-        runCatching { service<WindowManager>().maximumWindowMetrics.bounds.height() }
-            .getOrElse { resources.displayMetrics.heightPixels }
-            .coerceAtLeast(1)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { service<WindowManager>().maximumWindowMetrics.bounds.height() }
+                .getOrElse { resources.displayMetrics.heightPixels }
+        } else {
+            resources.displayMetrics.heightPixels
+        }.coerceAtLeast(1)
 
     fun onLauncher() {
         if (foreground != packageName) atHome()
@@ -112,8 +131,9 @@ class Margin : AccessibilityService() {
     }
 
     private fun canTrackDoomScroll(pkg: String, event: AccessibilityEvent): Boolean {
+        if (!supportsSystemGrayscale()) return false
         val c = paper.state
-        if (c.grayMode(pkg) != AppGray.DoomScroll || c.colorPaused) return false
+        if (c.grayMode(pkg) != AppGray.DoomScroll || c.focusPaused) return false
         if (paper.protected(pkg) || event.isPassword) return false
         return foreground == pkg && !service<KeyguardManager>().isKeyguardLocked
     }
@@ -121,7 +141,7 @@ class Margin : AccessibilityService() {
     private fun onScroll(pkg: String, e: AccessibilityEvent) {
         if (!canTrackDoomScroll(pkg, e)) return
         val now = SystemClock.uptimeMillis()
-        val triggerAfterMs = paper.state.doomMinutes * 60_000L
+        val triggerAfterMs = paper.state.doomSeconds * 1_000L
         val active =
             detector.onScroll(
                 ScrollEvent(
@@ -148,7 +168,7 @@ class Margin : AccessibilityService() {
             current = null
             paper.guarding = false
             leave(immediate = true)
-            paper.refreshReminder()
+            paper.updateBuzzService()
         }
         unregisterReceiver(screen)
         super.onDestroy()

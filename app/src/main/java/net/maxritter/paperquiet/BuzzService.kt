@@ -2,7 +2,9 @@ package net.maxritter.paperquiet
 
 import android.app.*
 import android.content.*
+import android.content.pm.ServiceInfo
 import android.os.*
+import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -10,14 +12,22 @@ import java.time.format.DateTimeFormatter
 private const val BUZZ_CHANNEL = "gentle_buzz"
 private const val BUZZ_NOTIF_ID = 29
 
+// When Accessibility (Margin) is active, it already keeps the process alive silently with zero
+// foreground service or notification. BuzzService is only used as a silent fallback when
+// Accessibility is off.
 fun PaperApp.updateBuzzService() {
     val intent = Intent(this, BuzzService::class.java)
-    if (reminderMinutes > 0 && purchase.available) {
-        runCatching { startForegroundService(intent) }
-            .onFailure {
-                android.util.Log.w("GentleBuzz", "Deferred until app is visible", it)
-                tell(word(R.string.open_paperquiet_to_resume_buzz))
-            }
+    if (reminderSeconds > 0 && purchase.available) {
+        if (guarding) {
+            stopService(intent)
+            if (isForegroundUser()) usageTimer.run() else usageTimer.stop()
+        } else {
+            runCatching { startForegroundService(intent) }
+                .onFailure {
+                    android.util.Log.w("GentleBuzz", "Deferred until app is visible", it)
+                    tell(word(R.string.open_paperquiet_to_resume_buzz))
+                }
+        }
     } else {
         usageTimer.stop()
         stopService(intent)
@@ -46,7 +56,8 @@ class BuzzService : Service() {
     override fun onCreate() {
         super.onCreate()
         paper.serviceRunning = true
-        registerReceiver(
+        ContextCompat.registerReceiver(
+            this,
             screen,
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -55,41 +66,54 @@ class BuzzService : Service() {
                 addAction(Intent.ACTION_USER_FOREGROUND)
                 addAction(Intent.ACTION_USER_BACKGROUND)
             },
-            RECEIVER_NOT_EXPORTED,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+    }
+
+    private fun enterForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                BUZZ_NOTIF_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            )
+        } else {
+            startForeground(BUZZ_NOTIF_ID, notification)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         service<NotificationManager>()
             .createNotificationChannel(
                 NotificationChannel(
-                    BUZZ_CHANNEL,
-                    word(R.string.gentle_buzz),
-                    NotificationManager.IMPORTANCE_LOW,
-                )
+                        BUZZ_CHANNEL,
+                        word(R.string.gentle_buzz),
+                        NotificationManager.IMPORTANCE_MIN,
+                    )
+                    .apply { setShowBadge(false) }
             )
         when (intent?.action) {
-            "pause1h" -> paper.pauseBuzz(BUZZ_PAUSE_MS, notify = false)
-            "resume" -> paper.resumeBuzz(notify = false)
+            "pause1h" -> paper.pauseFocus(BUZZ_PAUSE_MS, notify = false)
+            "resume" -> paper.resumeFocus(notify = false)
             "disable" -> {
-                startForeground(BUZZ_NOTIF_ID, buildNotification())
+                enterForeground(buildNotification())
                 paper.setReminder(0)
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
-        startForeground(BUZZ_NOTIF_ID, buildNotification())
-        if (paper.reminderMinutes == 0 || !paper.purchase.available) {
-            reminder.stop()
+        enterForeground(buildNotification())
+        if (paper.reminderSeconds == 0 || !paper.purchase.available || paper.guarding) {
+            if (!paper.guarding) reminder.stop()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (service<UserManager>().isUserForeground) reminder.run() else reminder.stop()
+        if (isForegroundUser()) reminder.run() else reminder.stop()
         return START_STICKY
     }
 
     private fun buildNotification(): Notification {
-        val paused = paper.buzzPausedUntil > System.currentTimeMillis()
+        val paused = paper.focusPaused
         val open =
             PendingIntent.getActivity(
                 this,
@@ -114,8 +138,8 @@ class BuzzService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         val title =
-            if (paused) word(R.string.buzz_notif_paused)
-            else word(R.string.buzz_notif_title, buzzIntervalLabel(paper.reminderMinutes))
+            if (paused) word(R.string.focus_notif_paused)
+            else word(R.string.buzz_notif_title, buzzIntervalLabel(paper.reminderSeconds))
         val builder =
             Notification.Builder(this, BUZZ_CHANNEL)
                 .setSmallIcon(R.drawable.tile)
@@ -125,7 +149,7 @@ class BuzzService : Service() {
                 .addAction(
                     Notification.Action.Builder(
                             null,
-                            word(if (paused) R.string.resume else R.string.pause_one_hour),
+                            word(if (paused) R.string.resume else R.string.pause_focus_one_hour),
                             toggleIntent,
                         )
                         .build()
@@ -135,7 +159,7 @@ class BuzzService : Service() {
                 )
         if (paused) {
             val until =
-                Instant.ofEpochMilli(paper.buzzPausedUntil)
+                Instant.ofEpochMilli(paper.state.focusPausedUntil)
                     .atZone(ZoneId.systemDefault())
                     .format(DateTimeFormatter.ofPattern("HH:mm"))
             builder.setContentText(word(R.string.buzz_paused_until, until))
@@ -144,8 +168,8 @@ class BuzzService : Service() {
     }
 
     override fun onDestroy() {
-        reminder.stop()
         paper.serviceRunning = false
+        if (!paper.guarding) reminder.stop()
         unregisterReceiver(screen)
         super.onDestroy()
     }

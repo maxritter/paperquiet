@@ -93,6 +93,23 @@ fun MainActivity.GrayscaleScreen(
     onBack: () -> Unit = ::back,
     onSetup: () -> Unit = { go(Screen.Setup) },
 ) {
+    if (!supportsSystemGrayscale()) {
+        Page(word(R.string.grayscale), onBack) {
+            Spacer(Modifier.height(8.dp))
+            PaperCard {
+                Line(
+                    word(R.string.grayscale_android_15_title),
+                    RowStyle(
+                        icon = Mark.AlwaysGray,
+                        caption = word(R.string.grayscale_android_15_body),
+                        showChevron = false,
+                        divider = false,
+                    ),
+                )
+            }
+        }
+        return
+    }
     tick
     val c = paper.state
     var expandedPkg by remember { mutableStateOf<String?>(null) }
@@ -111,12 +128,13 @@ fun MainActivity.GrayscaleScreen(
 
     AppPicker(
         PickerConfig(
-            title = word(R.string.app_grayscale),
+            title = word(R.string.grayscale),
             allRows = allRows,
             selectedRows = configured,
             selectedTabLabel = tabLabel,
             onBack = onBack,
             notice = { GrayscaleNoticeBanner(c, onSetup) },
+            scrollNotice = true,
             rowContent = { item ->
                 val pkg = item.entry.pkg
                 val mode = c.grayMode(pkg)
@@ -138,37 +156,6 @@ private fun MainActivity.GrayscaleNoticeBanner(c: Choices, onSetup: () -> Unit) 
     val a11yReady = isAccessReady(Access.Accessibility)
     val needsAccess = c.hasGrayRules && (!modesReady || !a11yReady)
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        if (c.colorPaused) {
-            val until =
-                Instant.ofEpochMilli(c.colorUntil)
-                    .atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("HH:mm"))
-            PaperCard(Modifier.padding(top = 8.dp)) {
-                Line(
-                    word(R.string.resume_grayscale),
-                    RowStyle(
-                        icon = Mark.Play,
-                        caption = word(R.string.buzz_paused_until, until),
-                        showChevron = false,
-                        divider = false,
-                    ),
-                ) {
-                    paper.change(c.copy(colorUntil = 0L), force = true)
-                }
-            }
-        } else if (c.hasGrayRules) {
-            PaperCard(Modifier.padding(top = 8.dp)) {
-                Line(
-                    word(R.string.pause_grayscale_15m),
-                    RowStyle(icon = Mark.Pause, showChevron = false, divider = false),
-                ) {
-                    paper.change(
-                        c.copy(colorUntil = System.currentTimeMillis() + 900_000L),
-                        force = true,
-                    )
-                }
-            }
-        }
         if (needsAccess) {
             PaperCard(Modifier.padding(top = 8.dp)) {
                 Line(
@@ -182,6 +169,12 @@ private fun MainActivity.GrayscaleNoticeBanner(c: Choices, onSetup: () -> Unit) 
                     onTap = onSetup,
                 )
             }
+        } else if (paper.focusPaused) {
+            val until =
+                Instant.ofEpochMilli(c.focusPausedUntil)
+                    .atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("HH:mm"))
+            Hint(word(R.string.focus_paused_until, until))
         }
         paper.issue?.let { Hint(it) }
         FadeFeedsCard(Modifier.padding(top = 8.dp))
@@ -191,7 +184,10 @@ private fun MainActivity.GrayscaleNoticeBanner(c: Choices, onSetup: () -> Unit) 
 
 @Composable
 private fun MainActivity.DoomDelayControls(c: Choices) {
-    val segments = DOOM_GRAY_MINUTES.map { mins -> Segment(mins, "$mins min") }
+    val segments =
+        DOOM_GRAY_SECONDS.map { secs ->
+            Segment(secs, shortDurationSegment(secs), description = durationAccessibilityLabel(secs))
+        }
     Spacer(Modifier.height(10.dp))
     Type(
         word(R.string.gray_after_scrolling),
@@ -199,12 +195,15 @@ private fun MainActivity.DoomDelayControls(c: Choices) {
         face,
         Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
     )
-    SegmentedControl(segments, selected = c.doomMinutes) { mins ->
-        paper.change(c.withDoomMinutes(mins))
+    SegmentedControl(segments, selected = c.doomSeconds) { secs ->
+        paper.change(c.withDoomSeconds(secs))
     }
     Hint(
-        if (c.doomMinutes == 1) word(R.string.gray_delay_hint_one)
-        else word(R.string.gray_delay_hint_many, c.doomMinutes)
+        when {
+            c.doomSeconds < 60 -> word(R.string.gray_delay_hint_sec, c.doomSeconds)
+            c.doomSeconds == 60 -> word(R.string.gray_delay_hint_one)
+            else -> word(R.string.gray_delay_hint_many, c.doomSeconds / 60)
+        }
     )
 }
 

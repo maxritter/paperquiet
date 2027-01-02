@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.os.Build
 import android.os.CancellationSignal
+import androidx.core.location.LocationManagerCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -590,19 +592,22 @@ internal class WeatherStore(private val app: PaperApp) {
     }
 }
 
+private fun LocationManager.enabledCoarseProviders(): List<String> = buildList {
+    if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            isProviderEnabled(LocationManager.FUSED_PROVIDER)
+    ) {
+        add(LocationManager.FUSED_PROVIDER)
+    }
+    if (isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+    if (isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) add(LocationManager.PASSIVE_PROVIDER)
+}
+
 @SuppressLint("MissingPermission")
 private suspend fun Context.coarseCoordinates(): Pair<Double, Double>? {
     if (!hasCoarseLocation) return null
     val lm = getSystemService(LocationManager::class.java) ?: return null
-    val providers = buildList {
-        if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) add(LocationManager.FUSED_PROVIDER)
-        if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            add(LocationManager.NETWORK_PROVIDER)
-        }
-        if (lm.isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) {
-            add(LocationManager.PASSIVE_PROVIDER)
-        }
-    }
+    val providers = lm.enabledCoarseProviders()
     val now = System.currentTimeMillis()
     val fresh =
         providers
@@ -616,7 +621,7 @@ private suspend fun Context.coarseCoordinates(): Pair<Double, Double>? {
             val signal = CancellationSignal()
             cont.invokeOnCancellation { signal.cancel() }
             runCatching {
-                lm.getCurrentLocation(active, signal, mainExecutor) { loc ->
+                LocationManagerCompat.getCurrentLocation(lm, active, signal, mainExecutor) { loc ->
                     if (cont.isActive) cont.resume(loc?.let { it.latitude to it.longitude })
                 }
             }.onFailure { if (cont.isActive) cont.resume(null) }

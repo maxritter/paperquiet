@@ -2,8 +2,8 @@ package net.maxritter.paperquiet
 
 import java.time.ZonedDateTime
 
-internal val DOOM_GRAY_MINUTES = listOf(1, 2, 5, 10)
-internal const val DEFAULT_DOOM_GRAY_MINUTES = 2
+internal val DOOM_GRAY_SECONDS = listOf(30, 60, 120, 300, 600)
+internal const val DEFAULT_DOOM_GRAY_SECONDS = 30
 
 enum class Stock {
     Book,
@@ -39,11 +39,11 @@ data class Choices(
     val grayAlways: Set<String> = emptySet(),
     val grayDoom: Set<String> = emptySet(),
     val grayExplicitColor: Set<String> = emptySet(),
-    val doomMinutes: Int = DEFAULT_DOOM_GRAY_MINUTES,
+    val doomSeconds: Int = DEFAULT_DOOM_GRAY_SECONDS,
     val pausedOpen: Set<String> = emptySet(),
     val buzzOn: Set<String> = emptySet(),
     val buzzOff: Set<String> = emptySet(),
-    val colorUntil: Long = 0L,
+    val focusPausedUntil: Long = 0L,
     val icons: Boolean = false,
     val ready: Boolean = false,
 ) {
@@ -53,8 +53,8 @@ data class Choices(
     val grayAppCount
         get() = (grayAlways + grayDoom).size
 
-    val colorPaused
-        get() = colorUntil > 0L
+    val focusPaused
+        get() = focusPausedUntil > 0L
 
     val hasCustomBuzz
         get() = buzzOn.isNotEmpty() || buzzOff.isNotEmpty()
@@ -76,8 +76,8 @@ data class Choices(
                 if (mode == AppGray.Color) grayExplicitColor + pkg else grayExplicitColor - pkg,
         )
 
-    fun withDoomMinutes(minutes: Int) =
-        copy(doomMinutes = if (minutes in DOOM_GRAY_MINUTES) minutes else DEFAULT_DOOM_GRAY_MINUTES)
+    fun withDoomSeconds(seconds: Int) =
+        copy(doomSeconds = if (seconds in DOOM_GRAY_SECONDS) seconds else DEFAULT_DOOM_GRAY_SECONDS)
 
     fun applySuggestedGray(packages: Set<String>): Choices {
         val eligible = packages - grayAlways - grayDoom - grayExplicitColor
@@ -85,7 +85,7 @@ data class Choices(
     }
 
     fun shouldGray(pkg: String, doomActive: Boolean, isProtected: Boolean): Boolean {
-        if (colorPaused || pkg.isEmpty() || isProtected) return false
+        if (focusPaused || pkg.isEmpty() || isProtected) return false
         return when (grayMode(pkg)) {
             AppGray.Always -> true
             AppGray.DoomScroll -> doomActive
@@ -132,10 +132,10 @@ data class Choices(
 
     fun reconcile(now: ZonedDateTime): Choices {
         val ms = now.toInstant().toEpochMilli()
-        return if (colorUntil in 1L..ms) copy(colorUntil = 0L) else this
+        return if (focusPausedUntil in 1L..ms) copy(focusPausedUntil = 0L) else this
     }
 
-    fun deadline(): Long? = colorUntil.takeIf { it > 0L }
+    fun deadline(): Long? = focusPausedUntil.takeIf { it > 0L }
 }
 
 fun visibleFavorites(apps: List<Entry>, c: Choices): List<Entry> {

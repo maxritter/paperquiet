@@ -207,9 +207,12 @@ private fun MainActivity.AppFocusOptions(c: Choices, pkg: String) {
     val kind = paper.kindOf(pkg)
     val buzzing = c.buzzes(pkg, kind)
     val customBuzz = c.buzzIsCustom(pkg)
+    val graySupported = supportsSystemGrayscale()
     val mode = c.grayMode(pkg)
-    val modesMissing = mode != AppGray.Color && accessState(Access.Modes) != AccessState.Granted
-    val a11yMissing = mode != AppGray.Color && !isAccessReady(Access.Accessibility)
+    val modesMissing =
+        graySupported && mode != AppGray.Color && accessState(Access.Modes) != AccessState.Granted
+    val a11yMissing =
+        graySupported && mode != AppGray.Color && !isAccessReady(Access.Accessibility)
 
     SettingsGroup(word(R.string.focus)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -235,25 +238,36 @@ private fun MainActivity.AppFocusOptions(c: Choices, pkg: String) {
             }
         }
         CardDivider(16.dp)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Type(word(R.string.app_grayscale), 17)
-            Spacer(Modifier.height(8.dp))
-            GrayscaleVisualCue(mode)
-            Spacer(Modifier.height(8.dp))
-            SegmentedControl(graySegments(), selected = mode) { next ->
-                paper.change(c.withGrayMode(pkg, next))
+        if (graySupported) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Type(word(R.string.grayscale), 17)
+                Spacer(Modifier.height(8.dp))
+                GrayscaleVisualCue(mode)
+                Spacer(Modifier.height(8.dp))
+                SegmentedControl(graySegments(), selected = mode) { next ->
+                    paper.change(c.withGrayMode(pkg, next))
+                }
+                Hint(grayModeHint(mode))
             }
-            Hint(grayModeHint(mode))
-        }
-        if (modesMissing) {
+            if (modesMissing) {
+                CardDivider(16.dp)
+                PermissionRow(permissionItem(Access.Modes), divider = a11yMissing)
+            }
+            if (a11yMissing) {
+                if (!modesMissing) CardDivider(16.dp)
+                PermissionRow(permissionItem(Access.Accessibility), divider = false)
+            }
             CardDivider(16.dp)
-            PermissionRow(permissionItem(Access.Modes), divider = a11yMissing)
+        } else {
+            Line(
+                word(R.string.grayscale),
+                RowStyle(
+                    icon = Mark.AlwaysGray,
+                    caption = word(R.string.requires_android_15_short),
+                    showChevron = false,
+                ),
+            )
         }
-        if (a11yMissing) {
-            if (!modesMissing) CardDivider(16.dp)
-            PermissionRow(permissionItem(Access.Accessibility), divider = false)
-        }
-        CardDivider(16.dp)
         SwitchLine(
             word(R.string.pause_before_opening),
             checked = c.pauseBeforeOpen(pkg),

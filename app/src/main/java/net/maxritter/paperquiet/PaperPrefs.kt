@@ -135,9 +135,8 @@ class Wake : BroadcastReceiver() {
         context.paper.clockVersion++
         context.paper.sync(true)
         if (
-            context.paper.reminderMinutes > 0 &&
-                intent.action in
-                    listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
+            context.paper.reminderSeconds > 0 &&
+                intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
             context.paper.updateBuzzService()
         }
@@ -179,6 +178,20 @@ internal fun SharedPreferences.load(): Choices {
             remove("quietMedia")
         }
     }
+    val doomSeconds =
+        if (contains("doomSeconds")) {
+            getInt("doomSeconds", DEFAULT_DOOM_GRAY_SECONDS)
+                .takeIf { it in DOOM_GRAY_SECONDS } ?: DEFAULT_DOOM_GRAY_SECONDS
+        } else {
+            // Migrate explicit non-default minute choices (1/5/10 min) from 0.7.1; adopt the new 30 s default otherwise.
+            val legacyMin = getInt("doomMinutes", 0)
+            if (legacyMin in listOf(1, 5, 10)) legacyMin * 60 else DEFAULT_DOOM_GRAY_SECONDS
+        }
+    val now = System.currentTimeMillis()
+    val savedPause =
+        if (contains("focusPausedUntil")) getLong("focusPausedUntil", 0L)
+        else maxOf(getLong("colorUntil", 0L), getLong("buzzPausedUntil", 0L))
+    val focusPausedUntil = if (savedPause > now) savedPause else 0L
     return Choices(
         stock = stock,
         align = align,
@@ -189,13 +202,11 @@ internal fun SharedPreferences.load(): Choices {
         grayAlways = list("grayAlways").toSet(),
         grayDoom = list("grayDoom").toSet(),
         grayExplicitColor = list("grayExplicitColor").toSet(),
-        doomMinutes =
-            getInt("doomMinutes", DEFAULT_DOOM_GRAY_MINUTES)
-                .takeIf { it in DOOM_GRAY_MINUTES } ?: DEFAULT_DOOM_GRAY_MINUTES,
+        doomSeconds = doomSeconds,
         pausedOpen = list("pausedOpen").toSet(),
         buzzOn = buzzOn,
         buzzOff = buzzOff,
-        colorUntil = getLong("colorUntil", 0L),
+        focusPausedUntil = focusPausedUntil,
         icons = on("icons", false),
         ready = on("ready"),
     )
@@ -211,11 +222,14 @@ internal fun SharedPreferences.save(c: Choices) = edit {
     putString("grayAlways", c.grayAlways.joinToString("|"))
     putString("grayDoom", c.grayDoom.joinToString("|"))
     putString("grayExplicitColor", c.grayExplicitColor.joinToString("|"))
-    putInt("doomMinutes", c.doomMinutes)
+    putInt("doomSeconds", c.doomSeconds)
+    remove("doomMinutes")
     putString("pausedOpen", c.pausedOpen.joinToString("|"))
     putString("buzzOn", c.buzzOn.joinToString("|"))
     putString("buzzOff", c.buzzOff.joinToString("|"))
-    putLong("colorUntil", c.colorUntil)
+    putLong("focusPausedUntil", c.focusPausedUntil)
+    remove("colorUntil")
+    remove("buzzPausedUntil")
     putBoolean("icons", c.icons)
     putBoolean("ready", c.ready)
 }

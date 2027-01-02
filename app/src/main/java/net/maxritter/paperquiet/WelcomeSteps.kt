@@ -70,26 +70,46 @@ internal fun MainActivity.WelcomeFocusStep(onOpenGrayscale: () -> Unit) {
             1 -> word(R.string.one_app)
             else -> word(R.string.app_count, c.grayAppCount)
         }
+    Type(word(R.string.gentle_buzz), 20, face, Modifier.padding(horizontal = 2.dp))
+    Hint(word(R.string.buzz_intro))
+    Spacer(Modifier.height(6.dp))
     BuzzControls()
 
     Spacer(Modifier.height(16.dp))
-    Type(word(R.string.app_grayscale), 20, face, Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
-    FadeFeedsCard()
-    Spacer(Modifier.height(10.dp))
-    PaperCard {
-        Line(
-            word(R.string.choose_individually),
-            RowStyle(icon = Mark.AlwaysGray, caption = graySummary, divider = false),
-            onTap = onOpenGrayscale,
-        )
+    Type(word(R.string.grayscale), 20, face, Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
+    if (supportsSystemGrayscale()) {
+        FadeFeedsCard()
+        Spacer(Modifier.height(10.dp))
+        PaperCard {
+            Line(
+                word(R.string.choose_individually),
+                RowStyle(icon = Mark.AlwaysGray, caption = graySummary, divider = false),
+                onTap = onOpenGrayscale,
+            )
+        }
+    } else {
+        PaperCard {
+            Line(
+                word(R.string.grayscale),
+                RowStyle(
+                    icon = Mark.AlwaysGray,
+                    caption = word(R.string.requires_android_15_short),
+                    showChevron = false,
+                    divider = false,
+                ),
+            )
+        }
     }
 }
 
 @Composable
 internal fun MainActivity.WelcomePermissionsStep() {
     val needed = neededPermissions()
+    val optional = optionalWelcomePermissions()
     val readyCount = needed.count { isAccessReady(it) }
-    if (needed.isEmpty() || readyCount < needed.size) {
+    if (needed.isEmpty()) {
+        Hint(word(R.string.permissions_all_ready_optional))
+    } else if (readyCount < needed.size) {
         Hint(word(R.string.permissions_step_copy))
     }
     if (needed.isNotEmpty()) {
@@ -99,7 +119,6 @@ internal fun MainActivity.WelcomePermissionsStep() {
             }
         }
     }
-    val optional = listOf(Access.Notifications, Access.Calendar).filter { it !in needed }
     if (optional.isNotEmpty()) {
         SettingsGroup(word(R.string.optional)) {
             optional.forEachIndexed { idx, access ->
@@ -165,13 +184,13 @@ internal fun MainActivity.WelcomeHomeStep(editedFavorites: Boolean, onEditFavori
 @Composable
 internal fun MainActivity.WelcomeFooter(
     step: Int,
-    onMove: (Int) -> Unit,
+    onNext: () -> Unit,
     onFinish: () -> Unit,
 ) {
     when (step) {
-        0 -> MainAction(word(R.string.set_up_paperquiet)) { onMove(1) }
-        1 -> MainAction(word(R.string.label_continue)) { onMove(2) }
-        2 -> WelcomePermissionsFooter(onContinue = { onMove(3) })
+        0 -> MainAction(word(R.string.set_up_paperquiet), onNext)
+        1 -> MainAction(word(R.string.label_continue), onNext)
+        2 -> WelcomePermissionsFooter(onContinue = onNext)
         else -> WelcomeHomeFooter(onFinish)
     }
 }

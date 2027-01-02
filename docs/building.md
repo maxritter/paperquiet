@@ -48,7 +48,7 @@ Run debug unit tests and lint for `debug`, `personal`, `website` and `play`:
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintPersonal :app:lintWebsite :app:lintPlay
 ```
 
-To verify Gentle Buzz timing on the `personal` build, set a 1-minute interval with `Clear` strength. Keep a buzz-eligible app such as Chrome open on an Android 15–17 device or emulator:
+To verify Gentle Buzz timing on the `personal` build, set a 30-second or 1-minute interval with `Clear` strength. Keep a buzz-eligible app such as Chrome open on an Android 10–17 device or emulator:
 
 ```bash
 python3 scripts/check-usage-reminder.py <SERIAL> --minutes 1 --strength Clear

@@ -10,7 +10,7 @@ phone() { adb -s "$serial" "$@"; }
 model=$(phone shell getprop ro.product.model)
 level=$(phone shell getprop ro.build.version.sdk)
 printf 'Target %s · Android API %s\n' "$model" "$level"
-if [[ $level -lt 35 ]]; then echo "Android 15 or newer required."; exit 1; fi
+if [[ $level -lt 29 ]]; then echo "Android 10 or newer required."; exit 1; fi
 case "$action" in
     inspect)
         phone shell cmd role get-role-holders android.app.role.HOME

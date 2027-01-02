@@ -60,17 +60,12 @@ class MainActivity : ComponentActivity() {
     private var onCalendarResult: ((Boolean) -> Unit)? = null
     private var onLocationResult: ((Boolean) -> Unit)? = null
     private var launchHomeRole: ((Intent) -> Unit)? = null
-    private var launchNotifRequest: ((String) -> Unit)? = null
     private var launchCalendarRequest: ((String) -> Unit)? = null
     private var launchLocationRequest: ((String) -> Unit)? = null
 
     fun requestHomeRole(intent: Intent, onDone: ((Boolean) -> Unit)? = null) {
         onHomeRoleResult = onDone
         checkNotNull(launchHomeRole).invoke(intent)
-    }
-
-    fun requestNotificationsPermission() {
-        launchNotifRequest?.invoke(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     fun requestCalendarPermission(onDone: ((Boolean) -> Unit)? = null) {
@@ -149,7 +144,9 @@ class MainActivity : ComponentActivity() {
         paper.purchase.billing?.refresh()
         if (apps.isEmpty()) reload() else tick++
         paper.sync(true)
-        if (paper.reminderMinutes > 0 && !paper.serviceRunning) paper.updateBuzzService()
+        if (paper.reminderSeconds > 0 && !paper.serviceRunning && !paper.guarding) {
+            paper.updateBuzzService()
+        }
         started = true
     }
 
@@ -235,7 +232,12 @@ class MainActivity : ComponentActivity() {
         destination: Intent? = null,
     ) {
         paper.sync()
-        if (!confirmed && !paper.protected(app.pkg) && paper.state.pauseBeforeOpen(app.pkg)) {
+        if (
+            !confirmed &&
+                !paper.focusPaused &&
+                !paper.protected(app.pkg) &&
+                paper.state.pauseBeforeOpen(app.pkg)
+        ) {
             paper.gate = PendingOpen(app, shortcut, destination)
             return
         }
@@ -269,12 +271,6 @@ class MainActivity : ComponentActivity() {
                 onHomeRoleResult = null
                 cb?.invoke(isHome())
             }
-        val notifLauncher =
-            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                granted ->
-                tick++
-                if (granted && paper.reminderMinutes > 0) paper.updateBuzzService()
-            }
         val calendarLauncher =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 granted ->
@@ -293,7 +289,6 @@ class MainActivity : ComponentActivity() {
             }
         SideEffect {
             launchHomeRole = homeRoleLauncher::launch
-            launchNotifRequest = notifLauncher::launch
             launchCalendarRequest = calendarLauncher::launch
             launchLocationRequest = locationLauncher::launch
         }

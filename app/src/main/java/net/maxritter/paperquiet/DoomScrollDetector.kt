@@ -7,7 +7,7 @@ package net.maxritter.paperquiet
  * - Ignores tiny finite lists (itemCount in 1..5)
  * - Separates coordinate, delta, item, and fallback pulse streams so alternating events never double-count
  * - Triggers grayscale only after sustained vertical scrolling lasts at least `triggerAfterMs`
- *   (default 2 minutes, configurable to 1/2/5/10 minutes) with real vertical movement
+ *   (default 30 seconds, configurable to 30 s / 1 / 2 / 5 / 10 minutes) with real vertical movement
  * - Resets the scroll session if the user stops scrolling for `CALM_RESET_MS` (25 s) before triggering
  * - Restores color automatically after `CALM_RESET_MS` (25 s) without meaningful vertical scrolling
  *   (and ignores synthetic fallback ticks on apps that report real coordinates/deltas so color always returns),
@@ -15,7 +15,7 @@ package net.maxritter.paperquiet
  */
 class DoomScrollDetector {
     companion object {
-        const val DEFAULT_TRIGGER_AFTER_MS = DEFAULT_DOOM_GRAY_MINUTES * 60_000L
+        const val DEFAULT_TRIGGER_AFTER_MS = DEFAULT_DOOM_GRAY_SECONDS * 1_000L
         const val MIN_SESSION_SCREENS = 4.0f
         const val MIN_SESSION_MOVES = 4
         const val MOVE_GAP_MS = 400L

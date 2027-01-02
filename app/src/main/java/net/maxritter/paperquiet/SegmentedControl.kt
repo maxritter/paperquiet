@@ -29,12 +29,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
-data class Segment<T>(val value: T, val label: String, val icon: Mark? = null)
+data class Segment<T>(
+    val value: T,
+    val label: String,
+    val icon: Mark? = null,
+    val description: String = label,
+)
 
 @Composable
 fun <T> SegmentedControl(
@@ -61,18 +68,25 @@ fun <T> SegmentedControl(
         val inlineNeeded = options.maxOf { estimateInlineWidth(it, scale) }
         val compactNeeded = options.maxOf { estimateCompactWidth(it, scale) }
         val selectedIndex = options.indexOfFirst { it.value == selected }
+        val minTouchSlot = 48f
+        val gridCols = if (count == 6) 3 else 0
+        val gridSlotDp = if (gridCols > 0) (maxWidth - gap * (gridCols - 1)) / gridCols else 0.dp
 
         when {
-            inlineNeeded <= slotDp.value ->
+            slotDp.value >= minTouchSlot && inlineNeeded <= slotDp.value ->
                 HorizontalSegments(
                     HorizontalSpec(options, selectedIndex, slotDp, gap, compact = false, reduced),
                     onSelect,
                 )
-            compactNeeded <= slotDp.value && options.any { it.icon != null } ->
+            slotDp.value >= minTouchSlot &&
+                compactNeeded <= slotDp.value &&
+                options.any { it.icon != null } ->
                 HorizontalSegments(
                     HorizontalSpec(options, selectedIndex, slotDp, gap, compact = true, reduced),
                     onSelect,
                 )
+            gridCols > 0 && gridSlotDp.value >= minTouchSlot && inlineNeeded <= gridSlotDp.value ->
+                GridSegments(GridSpec(options, selected, gridCols, gap, reduced), onSelect)
             else ->
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     for (opt in options) {
@@ -129,6 +143,9 @@ private fun <T> HorizontalSegments(spec: HorizontalSpec<T>, onSelect: (T) -> Uni
                     Modifier.weight(1f)
                         .height(rowHeight)
                         .clip(pillShape)
+                        .semantics {
+                            if (opt.description != opt.label) contentDescription = opt.description
+                        }
                         .selectable(selected = active, role = Role.RadioButton) {
                             onSelect(opt.value)
                         }
@@ -136,6 +153,31 @@ private fun <T> HorizontalSegments(spec: HorizontalSpec<T>, onSelect: (T) -> Uni
                     contentAlignment = Alignment.Center,
                 ) {
                     SegmentLabel(opt, fg, spec.compact)
+                }
+            }
+        }
+    }
+}
+
+private data class GridSpec<T>(
+    val options: List<Segment<T>>,
+    val selected: T,
+    val columns: Int,
+    val gap: Dp,
+    val reduced: Boolean,
+)
+
+@Composable
+private fun <T> GridSegments(spec: GridSpec<T>, onSelect: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(spec.gap)) {
+        for (row in spec.options.chunked(spec.columns)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spec.gap)) {
+                for (opt in row) {
+                    Box(Modifier.weight(1f)) {
+                        StackedSegmentButton(opt, active = opt.value == spec.selected, spec.reduced) {
+                            onSelect(opt.value)
+                        }
+                    }
                 }
             }
         }
@@ -167,6 +209,9 @@ private fun <T> StackedSegmentButton(
             .heightIn(min = 48.dp)
             .clip(inner)
             .background(bg, inner)
+            .semantics {
+                if (option.description != option.label) contentDescription = option.description
+            }
             .selectable(selected = active, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,

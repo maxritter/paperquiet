@@ -1,9 +1,7 @@
 package net.maxritter.paperquiet
 
 import android.app.AlertDialog
-import android.app.LocaleManager
 import android.content.Intent
-import android.os.LocaleList
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -54,15 +52,17 @@ fun MainActivity.SettingsSheet() {
         }
     val buzzSummary =
         when {
-            paper.reminderMinutes == 0 -> word(R.string.off)
-            paper.buzzPausedUntil > System.currentTimeMillis() -> word(R.string.paused)
-            c.hasCustomBuzz -> buzzIntervalLabel(paper.reminderMinutes)
-            else -> "${buzzIntervalLabel(paper.reminderMinutes)} · ${word(R.string.smart_short)}"
+            paper.reminderSeconds == 0 -> word(R.string.off)
+            c.hasCustomBuzz -> buzzIntervalLabel(paper.reminderSeconds)
+            else -> "${buzzIntervalLabel(paper.reminderSeconds)} · ${word(R.string.smart_short)}"
         }
-    val graySummary = if (c.colorPaused) word(R.string.color) else howMany(c.grayAppCount)
+    val graySummary =
+        if (!supportsSystemGrayscale()) word(R.string.requires_android_15_short)
+        else howMany(c.grayAppCount)
 
     Page(word(R.string.settings), ::back) {
         SettingsAttentionCard()
+        FocusPauseCard()
 
         SettingsGroup(Section.Home.title) {
             Line(
@@ -89,7 +89,7 @@ fun MainActivity.SettingsSheet() {
             }
             Line(
                 word(R.string.home_shortcuts),
-                RowStyle(icon = Mark.External, caption = homeShortcutsSummary()),
+                RowStyle(icon = Mark.External, caption = word(R.string.home_shortcuts_caption)),
             ) {
                 go(Screen.HomeShortcuts)
             }
@@ -112,11 +112,23 @@ fun MainActivity.SettingsSheet() {
             ) {
                 go(Screen.Buzz)
             }
-            Line(
-                word(R.string.app_grayscale),
-                RowStyle(icon = Mark.AlwaysGray, caption = graySummary, divider = false),
-            ) {
-                go(Screen.Grayscale)
+            if (supportsSystemGrayscale()) {
+                Line(
+                    word(R.string.grayscale),
+                    RowStyle(icon = Mark.AlwaysGray, caption = graySummary, divider = false),
+                ) {
+                    go(Screen.Grayscale)
+                }
+            } else {
+                Line(
+                    word(R.string.grayscale),
+                    RowStyle(
+                        icon = Mark.AlwaysGray,
+                        caption = word(R.string.requires_android_15_short),
+                        showChevron = false,
+                        divider = false,
+                    ),
+                )
             }
         }
 
@@ -144,14 +156,7 @@ private fun MainActivity.SettingsAttentionCard() {
         if (needHome) {
             Line(
                 word(R.string.set_as_default_launcher),
-                RowStyle(
-                    icon = Mark.Home,
-                    showChevron = false,
-                    divider = missing > 0,
-                    trailing = {
-                        StatusPill(word(R.string.set_up), Mark.Next, StatusEmphasis.Filled)
-                    },
-                ),
+                RowStyle(icon = Mark.Home, divider = missing > 0),
             ) {
                 requestAccess(Access.Home)
             }
@@ -177,20 +182,18 @@ private fun MainActivity.SettingsAttentionCard() {
 
 @Composable
 private fun MainActivity.SettingsSetupGroup() {
-    val permSummary = settingsPermissionsSummary()
-    val allReady = permSummary == word(R.string.all_set)
+    val missing = missingNeededCount()
     SettingsGroup(Section.Setup.title) {
-        Line(
-            word(R.string.permissions),
-            RowStyle(
-                icon = Mark.Key,
-                caption = permSummary,
-                trailing = {
-                    if (allReady) Sign(Mark.Check, 16, ink.copy(alpha = 0.74f))
-                },
-            ),
-        ) {
-            go(Screen.Setup)
+        if (missing == 0) {
+            Line(
+                word(R.string.permissions),
+                RowStyle(
+                    icon = Mark.Key,
+                    trailing = { Sign(Mark.Check, 16, ink.copy(alpha = 0.74f)) },
+                ),
+            ) {
+                go(Screen.Setup)
+            }
         }
         if (isHome()) {
             Line(
@@ -225,8 +228,7 @@ private fun MainActivity.SettingsSetupGroup() {
 
 @Composable
 private fun MainActivity.LanguageRow() {
-    val locales = service<LocaleManager>()
-    val selected = locales.applicationLocales.get(0)?.language.orEmpty()
+    val selected = Words.selectedLanguageTag(this)
     val reduced = rememberReducedMotion()
     var expanded by remember { mutableStateOf(false) }
     val chevronAngle by
@@ -274,7 +276,7 @@ private fun MainActivity.LanguageRow() {
                     selected = selected,
                 ) { next ->
                     if (next != selected) {
-                        locales.applicationLocales = LocaleList.forLanguageTags(next)
+                        Words.setLanguageTag(this@LanguageRow, next)
                     }
                 }
             }

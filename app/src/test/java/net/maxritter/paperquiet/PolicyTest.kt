@@ -76,23 +76,23 @@ class PolicyTest : WithAppStrings() {
     }
 
     @Test
-    fun fifteenMinuteColorPauseOverridesGrayscaleAndExpiresCleanly() {
+    fun fifteenMinuteFocusPauseOverridesGrayscaleAndExpiresCleanly() {
         val paused =
             Choices(
                 grayAlways = setOf("feed"),
                 grayDoom = setOf("reels"),
-                colorUntil = ms + 900_000L,
+                focusPausedUntil = ms + 900_000L,
             )
-        assertTrue(paused.colorPaused)
+        assertTrue(paused.focusPaused)
         assertEquals(ms + 900_000L, paused.deadline())
         assertFalse(paused.shouldGray("feed", doomActive = false, isProtected = false))
         assertFalse(paused.shouldGray("reels", doomActive = true, isProtected = false))
 
         val stillPaused = paused.reconcile(now.plusMinutes(14))
-        assertTrue(stillPaused.colorPaused)
+        assertTrue(stillPaused.focusPaused)
 
         val resumed = paused.reconcile(now.plusMinutes(15))
-        assertFalse(resumed.colorPaused)
+        assertFalse(resumed.focusPaused)
         assertNull(resumed.deadline())
         assertTrue(resumed.shouldGray("feed", doomActive = false, isProtected = false))
     }

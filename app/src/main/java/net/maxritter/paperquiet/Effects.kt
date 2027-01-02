@@ -5,14 +5,26 @@ import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.net.Uri
+import android.os.Build
 import android.service.notification.Condition
 import android.service.notification.ZenDeviceEffects
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.annotation.RequiresApi
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+internal fun supportsSystemGrayscale(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
 
 fun PaperApp.applyEffects(old: Choices, active: Choices, force: Boolean) {
+    if (!supportsSystemGrayscale()) {
+        issue = null
+        return
+    }
     val shouldRuleExist = active.hasGrayRules && purchase.available
     val locked = service<KeyguardManager>().isKeyguardLocked
     val grayNow =
@@ -36,6 +48,7 @@ fun PaperApp.applyEffects(old: Choices, active: Choices, force: Boolean) {
         }
 }
 
+@RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
 private fun PaperApp.zen(enabled: Boolean, gray: Boolean): String? {
     val manager = service<NotificationManager>()
     val saved = prefs.getString("rule", null)
@@ -57,6 +70,7 @@ private fun PaperApp.zen(enabled: Boolean, gray: Boolean): String? {
     return null
 }
 
+@RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
 private fun PaperApp.removeZenRule(
     manager: NotificationManager,
     saved: String?,
@@ -77,6 +91,7 @@ private fun PaperApp.removeZenRule(
     if (manager.removeAutomaticZenRule(saved)) prefs.edit { remove("rule") }
 }
 
+@RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
 private fun PaperApp.ensureZenRule(
     manager: NotificationManager,
     saved: String?,
@@ -115,34 +130,35 @@ class PaperTile : TileService() {
     }
 
     private fun display() {
-        val c = paper.state
+        val paused = paper.focusPaused
         qsTile?.apply {
-            state =
-                when {
-                    !c.hasGrayRules -> Tile.STATE_INACTIVE
-                    c.colorPaused -> Tile.STATE_INACTIVE
-                    else -> Tile.STATE_ACTIVE
-                }
+            if (!paper.hasFocusFeatures) {
+                state = Tile.STATE_UNAVAILABLE
+                subtitle = word(R.string.off)
+                updateTile()
+                return
+            }
+            state = if (paused) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             subtitle =
-                when {
-                    !c.hasGrayRules -> word(R.string.off)
-                    c.colorPaused -> word(R.string.color)
-                    else -> word(R.string.grayscale)
+                if (paused) {
+                    val until =
+                        Instant.ofEpochMilli(paper.state.focusPausedUntil)
+                            .atZone(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofPattern("HH:mm"))
+                    word(R.string.until_time, until)
+                } else {
+                    word(R.string.focus)
                 }
             updateTile()
         }
     }
 
     override fun onClick() {
-        val c = paper.state
-        if (!c.hasGrayRules) {
+        if (!paper.hasFocusFeatures) {
             display()
             return
         }
-        paper.change(
-            c.copy(colorUntil = if (c.colorPaused) 0L else System.currentTimeMillis() + 900_000L),
-            force = true,
-        )
+        if (paper.focusPaused) paper.resumeFocus() else paper.pauseFocus(FOCUS_PAUSE_SHORT_MS)
         display()
     }
 }

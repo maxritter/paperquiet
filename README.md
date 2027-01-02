@@ -20,7 +20,7 @@
   <img src="docs/img/readme-hero-light.webp" alt="Color feed with buzz arcs, the same feed in gray, and Paperquiet Book Home with weather and next meeting." width="840">
 </picture>
 
-<sub>Android 15+ · GPL-3.0 · No account, ads or analytics</sub>
+<sub>Android 10+ (per-app grayscale: Android 15+) · GPL-3.0 · No account, ads or analytics</sub>
 
 </div>
 
@@ -38,7 +38,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/img/walkthrough-grayscale-dark.webp">
         <img src="docs/img/walkthrough-grayscale-light.webp" alt="App grayscale settings with Chrome set to On doom-scroll." width="260">
       </picture>
-      <p><b>App grayscale</b><br>Turn chosen feeds gray as you scroll using Android Modes.</p>
+      <p><b>App grayscale</b><br>Turn chosen feeds gray after 30 s of scrolling via Android Modes (Android 15+).</p>
     </td>
     <td width="33%" valign="top" align="center">
       <picture>
@@ -50,7 +50,7 @@
   </tr>
 </table>
 
-**Calm without lockouts.** Paperquiet never blocks apps or reads your screen. Pick which apps open when you tap the clock, date or weather, or pause grayscale for 15 minutes from Quick Settings.
+**Calm without lockouts.** Paperquiet never blocks apps or reads your screen. Pick which apps open when you tap the clock, date or weather, or pause all focus cues for 15 minutes or 1 hour from Settings or Quick Settings.
 
 **Private by default.** Settings and calendar stay on your phone. Optional weather is off until you turn it on.
 
@@ -67,19 +67,18 @@ cd paperquiet
 <details>
 <summary><b>Permissions, privacy and technical details</b></summary>
 
-- **No overlays, no ADB, no usage stats.** Paperquiet does not declare `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS` or `PACKAGE_USAGE_STATS`. Per-app grayscale uses Android Modes (`AutomaticZenRule` with `ZenDeviceEffects`), keeping Always-On Display active.
-- **Scoped Accessibility.** Optional; observes foreground app switches and vertical scrolling only. Window content and text are never read.
+- **No overlays, no ADB, no usage stats, no notification permission.** Paperquiet does not declare `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, `PACKAGE_USAGE_STATS`, `POST_NOTIFICATIONS` or `RECEIVE_BOOT_COMPLETED`. Per-app grayscale uses Android Modes (`AutomaticZenRule` with `ZenDeviceEffects`) on Android 15+, keeping Always-On Display active. Paper Home, Gentle Buzz (30 s / 1 / 2 / 5 / 10 min) and Pause before opening work on Android 10+. When Accessibility is enabled, Gentle Buzz runs directly inside it with zero foreground service; on Android 10–12 with Accessibility off, Android shows a minimized system service entry while Gentle Buzz is active.
+- **Scoped Accessibility.** Optional; observes foreground app switches and vertical scrolling only (and runs Gentle Buzz silently without a foreground service). Window content and text are never read.
 - **Optional weather.** Off by default. City search goes to `geocoding-api.open-meteo.com`, and forecasts send the chosen city's or your area's coordinates (~10 km rounded, read only while Paperquiet is open) straight to `api.open-meteo.com`. Open-Meteo also sees your IP address and may retain request logs for up to 90 days. No account and no Paperquiet server in between.
 
 | Permission | Used for |
 | --- | --- |
-| **Android Modes** | Per-app grayscale without PC, ADB or overlays. |
-| **Accessibility** | App switches for grayscale and Gentle Buzz, plus vertical scrolling for doom-scroll grayscale. |
-| **Notifications** | Ongoing Gentle Buzz `Pause 1 hour` and `Turn off` controls. |
+| **Android Modes** *(Android 15+)* | Per-app grayscale without PC, ADB or overlays. |
+| **Accessibility** | App switches for grayscale and smart Gentle Buzz, plus vertical scrolling for doom-scroll grayscale. |
 | **Calendar** | Reads your next visible event on Home without storing it. |
 | **Approximate location** | Optional for Weather (*Use current area*, rounded to ~10 km, foreground only). |
 
-Before uninstalling, open **Settings → Turn off all controls** (and turn off Weather separately under **Settings → Weather** if enabled). Switch launchers anytime in Android **Settings → Default apps → Home app**.
+Before uninstalling, open **Settings → Turn off focus and calendar** (and turn off Weather separately under **Settings → Weather** if enabled). Switch launchers anytime in Android **Settings → Default apps → Home app**.
 
 </details>
 

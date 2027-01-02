@@ -84,7 +84,7 @@ class PaperApp : Application() {
     }
 
     fun refreshReminder() {
-        if (serviceRunning) usageTimer.run()
+        if (serviceRunning || guarding) usageTimer.run()
     }
 
     fun showing(pkg: String, immediate: Boolean = false) {
@@ -107,34 +107,44 @@ class PaperApp : Application() {
         applyEffects(state, state, false)
     }
 
-    var reminderMinutes by mutableIntStateOf(0)
+    var reminderSeconds by mutableIntStateOf(0)
     var reminderPulse by mutableStateOf(Pulse.Clear)
-    var buzzPausedUntil by mutableLongStateOf(0L)
     val usageTimer by lazy { ReminderTimer(this) }
     var serviceRunning = false
 
-    fun setReminder(minutes: Int) {
-        val valid = if (minutes in BUZZ_INTERVALS) minutes else 0
-        reminderMinutes = valid
-        if (valid == 0) buzzPausedUntil = 0L
+    val hasFocusFeatures: Boolean
+        get() =
+            reminderSeconds > 0 ||
+                (supportsSystemGrayscale() && state.hasGrayRules) ||
+                state.pausedOpen.isNotEmpty()
+
+    val focusPaused: Boolean
+        get() = state.focusPausedUntil > System.currentTimeMillis()
+
+    fun setReminder(seconds: Int) {
+        val valid = if (seconds in BUZZ_INTERVALS) seconds else 0
+        reminderSeconds = valid
         prefs.edit {
-            putInt("reminder", valid)
-            if (valid == 0) remove("buzzPausedUntil")
+            putInt("reminderSec", valid)
+            remove("reminder")
+        }
+        if (!hasFocusFeatures && state.focusPaused) {
+            change(state.copy(focusPausedUntil = 0L), force = true)
         }
         updateBuzzService()
     }
 
-    fun pauseBuzz(durationMs: Long = BUZZ_PAUSE_MS, notify: Boolean = true) {
-        if (reminderMinutes == 0) return
-        buzzPausedUntil = System.currentTimeMillis() + durationMs
-        prefs.edit { putLong("buzzPausedUntil", buzzPausedUntil) }
+    fun pauseFocus(durationMs: Long = FOCUS_PAUSE_SHORT_MS, notify: Boolean = true) {
+        if (!hasFocusFeatures) return
+        change(state.copy(focusPausedUntil = System.currentTimeMillis() + durationMs), force = true)
         refreshReminder()
         if (notify) updateBuzzService()
     }
 
-    fun resumeBuzz(notify: Boolean = true) {
-        buzzPausedUntil = 0L
-        prefs.edit { remove("buzzPausedUntil") }
+    fun resumeFocus(notify: Boolean = true) {
+        if (state.focusPausedUntil != 0L) {
+            change(state.copy(focusPausedUntil = 0L), force = true)
+        }
         refreshReminder()
         if (notify) updateBuzzService()
     }
@@ -158,14 +168,23 @@ class PaperApp : Application() {
 
     private fun loadPersonalSettings() {
         state = prefs.load()
-        reminderMinutes =
-            prefs.getInt("reminder", if (state.ready) DEFAULT_BUZZ_MINUTES else 0)
-                .takeIf { it in BUZZ_INTERVALS } ?: 0
+        reminderSeconds =
+            when {
+                prefs.contains("reminderSec") ->
+                    prefs.getInt("reminderSec", 0).takeIf { it in BUZZ_INTERVALS } ?: 0
+                prefs.contains("reminder") -> {
+                    val migrated = (prefs.getInt("reminder", 0) * 60).takeIf { it in BUZZ_INTERVALS } ?: 0
+                    prefs.edit {
+                        putInt("reminderSec", migrated)
+                        remove("reminder")
+                    }
+                    migrated
+                }
+                state.ready -> DEFAULT_BUZZ_SECONDS
+                else -> 0
+            }
         reminderPulse =
             Pulse.entries.find { it.name == prefs.getString("reminderPulse", null) } ?: Pulse.Clear
-        val savedPause = prefs.getLong("buzzPausedUntil", 0L)
-        buzzPausedUntil = if (savedPause > System.currentTimeMillis()) savedPause else 0L
-        if (savedPause > 0L && buzzPausedUntil == 0L) prefs.edit { remove("buzzPausedUntil") }
     }
 
     // Suspend effects when the trial ends. Keep the person's settings intact.
@@ -174,8 +193,7 @@ class PaperApp : Application() {
         if (purchase.available) loadPersonalSettings()
         else {
             state = Choices()
-            reminderMinutes = 0
-            buzzPausedUntil = 0L
+            reminderSeconds = 0
             gate = null
             doomActive = false
             usageTimer.stop()
@@ -187,7 +205,10 @@ class PaperApp : Application() {
 
     val night
         get() =
-            if (state.followSystem) resources.configuration.isNightModeActive else state.inverted
+            if (state.followSystem)
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            else state.inverted
 
     fun protected(pkg: String) = pkg == packageName || pkg == dialer || pkg in PROTECTED_PACKAGES
 
@@ -196,13 +217,24 @@ class PaperApp : Application() {
             if (force) applyEffects(state, Choices(), true)
             return
         }
-        val active = next.reconcile(ZonedDateTime.now())
+        val reconciled = next.reconcile(ZonedDateTime.now())
+        val stillHasFocus =
+            reminderSeconds > 0 ||
+                (supportsSystemGrayscale() && reconciled.hasGrayRules) ||
+                reconciled.pausedOpen.isNotEmpty()
+        val active = if (!stillHasFocus && reconciled.focusPaused) reconciled.copy(focusPausedUntil = 0L) else reconciled
         val old = state
         if (!force && active == old) return
         state = active
         if (active != old) prefs.save(active)
-        if (!active.hasGrayRules || active.colorPaused) doomActive = false
-        if (old.buzzOn != active.buzzOn || old.buzzOff != active.buzzOff) refreshReminder()
+        if (!active.hasGrayRules || active.focusPaused) doomActive = false
+        if (
+            old.buzzOn != active.buzzOn ||
+                old.buzzOff != active.buzzOff ||
+                old.focusPausedUntil != active.focusPausedUntil
+        ) {
+            refreshReminder()
+        }
         mainHandler.removeCallbacks(applyPending)
         applyEffects(old, active, force)
         schedule(active.deadline())
@@ -211,10 +243,10 @@ class PaperApp : Application() {
     fun sync(force: Boolean = false) = change(state, force)
 
     fun reset() {
-        reminderMinutes = 0
-        buzzPausedUntil = 0L
+        reminderSeconds = 0
         prefs.edit {
-            putInt("reminder", 0)
+            putInt("reminderSec", 0)
+            remove("reminder")
             remove("buzzPausedUntil")
             putBoolean("nextEvent", false)
             remove(SHOW_ALL_DAY)
@@ -227,11 +259,11 @@ class PaperApp : Application() {
                 grayAlways = emptySet(),
                 grayDoom = emptySet(),
                 grayExplicitColor = emptySet(),
-                doomMinutes = DEFAULT_DOOM_GRAY_MINUTES,
+                doomSeconds = DEFAULT_DOOM_GRAY_SECONDS,
                 pausedOpen = emptySet(),
                 buzzOn = emptySet(),
                 buzzOff = emptySet(),
-                colorUntil = 0L,
+                focusPausedUntil = 0L,
             ),
             true,
         )

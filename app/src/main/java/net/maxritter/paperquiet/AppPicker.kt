@@ -37,6 +37,7 @@ internal data class PickerConfig(
     val selectedTabLabel: String,
     val onBack: () -> Unit,
     val notice: (@Composable () -> Unit)? = null,
+    val scrollNotice: Boolean = false,
     val selectedBody: (@Composable (onBrowseAll: () -> Unit) -> Unit)? = null,
     val emptySelected: (@Composable (onBrowseAll: () -> Unit) -> Unit)? = null,
     val rowContent: @Composable (IndexedApp) -> Unit,
@@ -62,7 +63,7 @@ internal fun AppPicker(config: PickerConfig) {
             Segment(1, config.selectedTabLabel),
         )
 
-    val inlineNotice = LocalDensity.current.fontScale > 1.4f
+    val inlineNotice = config.scrollNotice || LocalDensity.current.fontScale > 1.4f
     Column(Modifier.fillMaxSize()) {
         PageHeader(config.title, config.onBack)
         SearchField(value = query, onValueChange = { query = it }, onSearch = { focus.clearFocus() })

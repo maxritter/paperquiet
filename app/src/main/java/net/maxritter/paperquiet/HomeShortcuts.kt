@@ -67,11 +67,6 @@ internal fun MainActivity.setTapApp(slot: TapSlot, pkg: String?) {
     tick++
 }
 
-internal fun MainActivity.homeShortcutsSummary(): String {
-    val custom = TapSlot.entries.count { selectedTapApp(it) != null }
-    return if (custom == 0) word(R.string.tap_app_automatic) else word(R.string.custom_choice)
-}
-
 fun MainActivity.openClock() {
     selectedTapApp(TapSlot.Clock)?.let {
         launch(it)
@@ -85,7 +80,7 @@ fun MainActivity.openWeather() {
         launch(it)
         return
     }
-    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_WEATHER)
+    val intent = Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_WEATHER")
     val pkg = intent.resolveActivity(packageManager)?.packageName
     val app = pkg?.let { p -> apps.firstOrNull { it.pkg == p } }
     if (app != null) {

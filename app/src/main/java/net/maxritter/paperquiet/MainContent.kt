@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 
@@ -42,7 +43,7 @@ internal fun MainActivity.MainContent() {
 
     ApplySystemBars(c.inverted)
     HandleBackPress(inWelcome, hasSheet, gate)
-    SyncColorPauseDeadline(c.colorUntil)
+    SyncFocusPauseDeadline(c.focusPausedUntil)
     Paper(c, home = homeVisible) { ScreenContent(stateHolder, inWelcome, gate) }
 }
 
@@ -52,7 +53,7 @@ private fun MainActivity.ApplySystemBars(inverted: Boolean) {
         val bars = WindowCompat.getInsetsController(window, window.decorView)
         bars.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val mask = WindowInsets.Type.statusBars()
+        val mask = WindowInsetsCompat.Type.statusBars()
         if (paper.prefs.getBoolean("hideBar", true)) bars.hide(mask) else bars.show(mask)
         bars.isAppearanceLightStatusBars = !inverted
         bars.isAppearanceLightNavigationBars = !inverted
@@ -60,9 +61,9 @@ private fun MainActivity.ApplySystemBars(inverted: Boolean) {
 }
 
 @Composable
-private fun MainActivity.SyncColorPauseDeadline(colorUntil: Long) {
+private fun MainActivity.SyncFocusPauseDeadline(focusPausedUntil: Long) {
     if (!started) return
-    LaunchedEffect(colorUntil, started) {
+    LaunchedEffect(focusPausedUntil, started) {
         while (true) {
             val deadline = paper.state.deadline() ?: break
             delay((deadline - System.currentTimeMillis()).coerceAtLeast(50))

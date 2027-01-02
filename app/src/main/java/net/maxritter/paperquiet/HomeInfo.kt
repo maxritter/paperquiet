@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.net.toUri
 
@@ -73,7 +74,7 @@ fun MainActivity.CalendarSettingsToggle() {
         style =
             RowStyle(
                 icon = Mark.Calendar,
-                caption = if (showDenied) word(R.string.allow_calendar_in_android_app_permissions_to) else "",
+                caption = if (showDenied) word(R.string.calendar_access_needed) else "",
             ),
     ) {
         if (granted) save(!opted)
@@ -87,7 +88,7 @@ fun MainActivity.CalendarSettingsToggle() {
         SwitchLine(
             word(R.string.show_all_day_events),
             checked = allDay,
-            style = RowStyle(icon = Mark.Calendar),
+            style = RowStyle(icon = Mark.Full),
         ) { next ->
             allDay = next
             paper.prefs.edit { putBoolean(SHOW_ALL_DAY, next) }

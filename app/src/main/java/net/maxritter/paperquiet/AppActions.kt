@@ -108,7 +108,7 @@ fun MainActivity.ShortcutList(app: Entry) {
         actions.forEachIndexed { idx, action ->
             Line(
                 action.shortLabel.toString(),
-                RowStyle(divider = idx < actions.lastIndex),
+                RowStyle(icon = Mark.External, divider = idx < actions.lastIndex),
             ) {
                 launch(app, action)
             }
