@@ -69,7 +69,7 @@ jobs:
           badging = out("aapt2", "dump", "badging", str(apk))
           m = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", badging)
           assert m and m[1] == "net.maxritter.paperquiet.direct", "Unexpected package"
-          assert re.search(r"(?:minSdkVersion|sdkVersion):'35'", badging), "minSdk 35 required"
+          assert re.search(r"(?:minSdkVersion|sdkVersion):'29'", badging), "minSdk 29 required"
           assert re.search(r"targetSdkVersion:'37'", badging), "targetSdk 37 required"
           assert "application-debuggable" not in badging, "Debug build"
           manifest = out("aapt2", "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml")
@@ -80,6 +80,7 @@ jobs:
               "MEDIA_PROJECTION", "QUERY_ALL_PACKAGES", "ACCESS_FINE_LOCATION",
               "SYSTEM_ALERT_WINDOW", "WRITE_SECURE_SETTINGS", "PACKAGE_USAGE_STATS",
               "BIND_NOTIFICATION_LISTENER_SERVICE", "WAKE_LOCK", "SCHEDULE_EXACT_ALARM",
+              "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED",
               "SET_WALLPAPER", "ShareReaderActivity", "PaperOverlay", "FlipService",
               "PracticeService", ".Counts",
           ):

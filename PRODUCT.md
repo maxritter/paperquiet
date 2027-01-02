@@ -2,20 +2,49 @@
 
 Android 10 and later (`minSdk 29`, `compileSdk 37`, `targetSdk 37`), written in Kotlin and Jetpack Compose. Per-app grayscale uses Android Modes and requires Android 15+. Package IDs live in [docs/building.md](docs/building.md).
 
-## Three parts
+## Defaults
 
-| Part | Default | Choices | Limits and behavior |
-| --- | --- | --- | --- |
-| **Paper Home** | *Book* (ivory, Newsreader, left-aligned), plain favorites | *Bare* (DM Sans, centered by default); independent `Left` or `Center` alignment; Light, Dark or System; monochrome auto-icons; long-press to swap a favorite in place; next calendar event (all-day hidden, private as `Busy`); optional current weather (off by default, Open-Meteo by picked city or ~10 km rounded coarse location, Auto / °C / °F); customizable tap targets for clock, calendar and weather; All apps letter filter and accent-insensitive name or alias search | Runs strictly inside Paperquiet without external overlays |
-| **Gentle Buzz** | 1 min, smart app rules | Off, 30 s, 1, 2, 5 or 10 min; `Soft` or `Clear` pulse; per-app `Buzz` / `Quiet` overrides; unified `Pause focus` (15 min / 1 hour, also from Quick Settings) | Buzzes in browsers, social feeds, short video, news and games. Silent on Home, Maps, Camera, banking, messengers, calls, audio recording and strict Do Not Disturb; resets after 2 min away. Runs inside Accessibility silently when enabled; without Accessibility, only apps opened from Home are recognized and any other app may buzz. |
-| **Grayscale** *(Android 15+)* | All apps in `Color` | Per-app `Color`, `Always gray` or `On doom-scroll` (30 s default; 1, 2, 5 or 10 min); unified `Pause focus` (15 min / 1 hour); launcher-only `Pause before opening` (works on Android 10+ without Accessibility) | Uses Android Modes (keeps Always-On Display). `On doom-scroll` ignores horizontal swipes and short lists, holds 10 s, and restores color after ~25 s idle or on exit/lock |
+| Feature | Default | Available on |
+| --- | --- | --- |
+| **Paper Home** | *Book*, left-aligned, system theme | Android 10+ |
+| **Gentle Buzz** | Every minute in eligible apps | Android 10+ |
+| **Grayscale** | All apps in color | Android 15+ |
+| **Scrolling delay** | 30 seconds when enabled | Android 15+ |
+| **Pause before opening** | Off | Android 10+ |
+| **Weather** | Off | Android 10+ |
 
-## Boundaries
+## Home
 
-- **Excluded APIs:** `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `PACKAGE_USAGE_STATS`, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`.
+- **Styles:** *Book* (ivory, Newsreader, left-aligned) or *Bare* (DM Sans, centered by default). Both support `Left` / `Center` alignment and Light / Dark / System themes.
+- **Favorites:** Plain text list with optional monochrome auto-icons on left-aligned Home and All apps. Long-press to swap a favorite in place or open app options.
+- **Calendar & weather:** Next calendar event on Home (all-day hidden by default, private events shown as `Busy`). Optional Open-Meteo weather by picked city or ~10 km rounded coarse location (`Auto` / `°C` / `°F`).
+- **Navigation:** Customizable tap shortcuts for clock, date and weather. All apps alphabet rail and accent-insensitive name or alias search.
+
+## Gentle Buzz
+
+- **Intervals & feel:** `Off`, `30s`, `1`, `2`, `5` or `10 min`; `Soft` or `Clear` vibration; per-app `Buzz` / `Quiet` overrides.
+- **Smart defaults:** Buzzes in browsers, social feeds, short video, news and games. Silent on Home, Maps, Camera, banking, messengers, calls, audio recording and strict Do Not Disturb. Resets after 2 minutes away.
+- **Runtime:** Runs silently inside Accessibility when enabled. Without Accessibility, only apps opened from Home are recognized; switching via notifications or Recents may still buzz (and Android 10–12 shows a minimized foreground-service entry).
+
+## Grayscale (Android 15+)
+
+- **Per-app modes:** `Color`, `Always gray`, or `On doom-scroll` (`30s`, `1`, `2`, `5` or `10 min`).
+- **Engine:** Uses Android Modes (`AutomaticZenRule` + `ZenDeviceEffects`) with no overlays, keeping Always-On Display active.
+- **Doom-scroll detection:** Ignores horizontal swipes and short lists, holds for 10 seconds once active, and restores color after ~25 seconds idle or on app exit/lock.
+- **Migration note:** Upgrading from `0.7.1` preserves explicit `1`, `5` or `10 min` choices in `PaperPrefs.kt` and adopts the new `30s` default for the prior 2-minute default.
+
+## Focus controls
+
+- **Pause before opening:** Launcher-only prompt per app (works on Android 10+ without Accessibility).
+- **Shared pause:** `Pause focus` at the top of Settings pauses Gentle Buzz, Grayscale and opening prompts together for `15 min` or `1 hour`. The Quick Settings tile pauses for `15 min` (tap again to resume).
+- **Reset:** **Settings → Turn off focus and calendar** resets active focus rules and calendar visibility with confirmation while keeping favorites and paper style.
+
+## Privacy and boundaries
+
+- **Excluded APIs:** `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `PACKAGE_USAGE_STATS`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`.
 - **Excluded features:** App blockers, hard scroll lockouts, face-down locking, pickup counters, meditation timers, daily reflections and web readers.
-- **Reachable and reversible:** Preview Paperquiet before setting default Home. Core calling, installers, permission dialogs and Android settings stay reachable and exempt from grayscale or pause rules. Every optional permission is explained first, and **Settings → Turn off focus and calendar** resets active rules (with confirmation; favorites and paper style stay).
-- **Local-first:** No accounts, ads, analytics or screen capture. Preferences and calendar lookups stay on-device. Optional weather stays off until enabled. When turned on, the phone sends a city search or coordinates rounded to ~10 km (coarse location, only while Home is open) directly to Open-Meteo. Open-Meteo also sees the IP address and may keep logs for up to 90 days, with no Paperquiet server in between. Open-Meteo’s public API is non-commercial (move to a commercial plan or self-hosted proxy before any commercial tier).
+- **Reachable and reversible:** Preview Paperquiet before setting default Home. Calling, installers, permission dialogs and Android settings stay exempt from grayscale and pause rules.
+- **Local-first:** No accounts, ads, analytics or screen capture. Optional weather sends a city search or ~10 km rounded coordinates (only while Home is open) to Open-Meteo. Open-Meteo sees the IP address and may keep logs for up to 90 days; its public API is non-commercial.
 - **Public previews:** Keep real calendars and personal app lists out of public previews, screenshots, docs, test reports and social media.
 
 ## References

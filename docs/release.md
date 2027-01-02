@@ -1,6 +1,6 @@
 # Paperquiet releases
 
-Public releases use `net.maxritter.paperquiet.direct` signed with the pinned certificate:
+Public releases ship as `net.maxritter.paperquiet.direct` signed with the pinned certificate:
 
 ```text
 31479f86ba3c929a739b0552bb64acdf230304993d3ee90b1dbb3628570f53be
@@ -8,31 +8,41 @@ Public releases use `net.maxritter.paperquiet.direct` signed with the pinned cer
 
 The `personal` package (`net.maxritter.paperquiet`) cannot update a public installation.
 
-## Pre-release checklist
+## 1. Release checklist
 
-1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`. Play builds derive `versionCode + 1` (closed beta, `-beta`) and `versionCode + 2` (regular Play), so raise the base code by at least 3 when shipping both to avoid collisions.
-2. Add one matching `## <versionName> – YYYY-MM-DD` section at the top of `CHANGELOG.md`. The workflow extracts release notes from it and fails if missing, undated or duplicated.
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`. Play builds derive `versionCode + 1` (closed beta, `-beta`) and `versionCode + 2` (regular Play), so leave room between releases.
+2. Add one matching `## <versionName> – YYYY-MM-DD` entry at the top of `CHANGELOG.md`.
 3. Follow the preview and secret boundaries in [PRODUCT.md](../PRODUCT.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
-4. **Release order:** Publish the updated `README.md` and Play Store listing only once the matching build ships (earlier v0.6.4 builds still declared legacy overlay and usage-stats permissions).
-5. **Weather API terms:** Optional Weather calls the public [Open-Meteo](https://open-meteo.com/en/terms) API, which is **non-commercial only** (10,000 requests/day). Before any commercial tier, move to a commercial Open-Meteo plan behind a small proxy server (keys cannot stay secret in an open-source APK) or self-host an endpoint.
+4. Publish the README, website screenshots and store listing only when they describe the build users can install.
 
-## Publish via GitHub Actions
+## 2. Verify
 
-Run **Release** (`.github/workflows/release.yml`) from `main` via `workflow_dispatch`:
+CI and release jobs verify:
+- Unit tests and lint across `debug`, `personal`, `website` and `play`.
+- Signed APK invariants: `minSdk 29`, `targetSdk 37`, pinned certificate (on publish), 16 KB ELF alignment, zero forbidden permissions (`POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, `PACKAGE_USAGE_STATS`), and zero secret strings.
+- Android 15–17 emulator smoke matrix and full site verification.
+
+## 3. Dry run
+
+Trigger **Release** (`.github/workflows/release.yml`) from `main` via `workflow_dispatch` with `dry_run: true`:
 
 | Input | Default | Effect |
 | --- | --- | --- |
-| `version` | *(required)* | Exact `versionName` from `app/build.gradle.kts` (e.g. `0.7.0`) |
+| `version` | *(required)* | Exact `versionName` from `app/build.gradle.kts` |
 | `dry_run` | `true` | Audits build, changelog and test-signed APK without signing secrets, tags or release |
 | `prerelease` | `false` | Marks the GitHub Release as a pre-release |
-| `play_closed_beta` | `true` | Passes `-PclosedBeta=true` to the Play AAB build (independent of `prerelease`) |
-| `build_play_aab` | `false` | Uploads the Play AAB as a workflow artifact (skipped on dry runs; downloadable by signed-in GitHub users) |
+| `play_closed_beta` | `true` | Passes `-PclosedBeta=true` to the Play AAB build |
+| `build_play_aab` | `false` | Uploads the Play AAB as a workflow artifact (skipped on dry runs) |
 
-## Signing and pipeline
+## 4. Publish
 
-The protected `website-release` environment stores `APK_KEYSTORE_B64` (PKCS12, alias `paperquiet`) and `APK_KEYSTORE_PASSWORD`, plus optional `PLAY_UPLOAD_KEYSTORE_B64` and `PLAY_UPLOAD_KEYSTORE_PASSWORD`. Rotating the APK key breaks in-place updates for existing users.
+With `dry_run: false`, `publish` signs the APK in the protected `website-release` environment, verifies all invariants, creates immutable tag `v<version>`, and publishes the GitHub Release with `Paperquiet-<version>.apk` and `.sha256`.
 
-1. Full CI and Android 15–17 emulator matrix run first.
-2. `preflight` validates `versionName`, `CHANGELOG.md`, and (on publishing runs) tag uniqueness, then builds a fresh unsigned APK from the same commit.
-3. When `dry_run` is `false`, `publish` signs the APK and checks the pinned SHA-256 certificate, 16 KB ELF alignment, SDK levels, forbidden permissions and secrets. It then tags `v<version>` and publishes the GitHub Release with `Paperquiet-<version>.apk` and `.sha256`.
-4. When `build_play_aab` is `true`, `play-aab` runs independently after `preflight` and uploads a signed AAB (or an unsigned AAB if Play upload secrets are unset).
+## 5. Optional Play bundle
+
+Setting `build_play_aab: true` builds and uploads a signed (or unsigned if upload secrets are unset) AAB as a GitHub Actions artifact. Publishing that AAB to Google Play tracks happens as a separate upload step.
+
+## 6. Signing and external-service constraints
+
+- **Secrets (`website-release`):** `APK_KEYSTORE_B64` (PKCS12, alias `paperquiet`), `APK_KEYSTORE_PASSWORD`, plus optional `PLAY_UPLOAD_KEYSTORE_B64` and `PLAY_UPLOAD_KEYSTORE_PASSWORD`. Rotating the APK key breaks in-place updates.
+- **Weather API terms:** Optional Weather calls the public [Open-Meteo](https://open-meteo.com/en/terms) API, which is **non-commercial only** (10,000 requests/day). Move to a commercial plan behind a small proxy or self-host before any commercial tier.

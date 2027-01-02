@@ -199,7 +199,7 @@ jobs:
           m = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", badging)
           assert m and m[1] == "net.maxritter.paperquiet.direct"
           assert m[2] == expected_code and m[3] == expected_ver
-          assert re.search(r"(?:minSdkVersion|sdkVersion):'35'", badging)
+          assert re.search(r"(?:minSdkVersion|sdkVersion):'29'", badging)
           assert re.search(r"targetSdkVersion:'37'", badging)
           assert "application-debuggable" not in badging
           manifest = out("aapt2", "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml")
@@ -210,6 +210,7 @@ jobs:
               "MEDIA_PROJECTION", "QUERY_ALL_PACKAGES", "ACCESS_FINE_LOCATION",
               "SYSTEM_ALERT_WINDOW", "WRITE_SECURE_SETTINGS", "PACKAGE_USAGE_STATS",
               "BIND_NOTIFICATION_LISTENER_SERVICE", "WAKE_LOCK", "SCHEDULE_EXACT_ALARM",
+              "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED",
               "SET_WALLPAPER", "ShareReaderActivity", "PaperOverlay", "FlipService",
               "PracticeService", ".Counts",
           ):
@@ -298,7 +299,7 @@ jobs:
           m = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='(\d+\.\d+\.\d+)'", badging)
           assert m and m[1] == "net.maxritter.paperquiet.direct"
           assert m[2] == expected_code and m[3] == expected_ver
-          assert re.search(r"(?:minSdkVersion|sdkVersion):'35'", badging)
+          assert re.search(r"(?:minSdkVersion|sdkVersion):'29'", badging)
           assert re.search(r"targetSdkVersion:'37'", badging)
           assert "application-debuggable" not in badging
 
@@ -310,6 +311,7 @@ jobs:
               "MEDIA_PROJECTION", "QUERY_ALL_PACKAGES", "ACCESS_FINE_LOCATION",
               "SYSTEM_ALERT_WINDOW", "WRITE_SECURE_SETTINGS", "PACKAGE_USAGE_STATS",
               "BIND_NOTIFICATION_LISTENER_SERVICE", "WAKE_LOCK", "SCHEDULE_EXACT_ALARM",
+              "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED",
               "SET_WALLPAPER", "ShareReaderActivity", "PaperOverlay", "FlipService",
               "PracticeService", ".Counts",
           ):
